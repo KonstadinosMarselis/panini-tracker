@@ -23,10 +23,19 @@ public sealed class AlbumStorageService(BrowserStorageService browser)
 
     private static Dictionary<string, int> ReadFifaPages()
     {
-        using var stream = typeof(AlbumStorageService).Assembly.GetManifestResourceStream("Fifa2026.txt")!;
-        using var reader = new StreamReader(stream);
-        return CollectionService.ParseAlbumList(reader.ReadToEnd().ReplaceLineEndings())
+        return CollectionService.ParseAlbumList(AlbumCatalogService.ReadList(AlbumDefinition.Fifa))
             .ToDictionary(s => s.Code, s => s.Page);
+    }
+
+    // Dashboard reads never migrate data or change an editor's write snapshot.
+    public async Task<SaveData?> PeekAsync(AlbumDefinition album)
+    {
+        var raw = await browser.ReadRawAsync(Key(album));
+        if (raw != null) return Decode(album, raw, allowLegacy: false);
+        if (album.Id == AlbumDefinition.Fifa.Id &&
+            await browser.ReadRawAsync(LegacyKey) is string legacy)
+            return Decode(album, legacy, allowLegacy: true);
+        return null;
     }
 
     public async Task<SaveData?> LoadAsync(AlbumDefinition album)

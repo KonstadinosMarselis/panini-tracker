@@ -1,0 +1,31 @@
+﻿@page "/album"
+@page "/album/{AlbumId}"
+@using PaniniTracker.Web.Services
+@inject AlbumCatalogService Catalog
+
+<div class="album-nav">
+    <a href="./">← Οι συλλογές μου</a>
+</div>
+
+@if (Catalog.Find(AlbumId) is { IsAvailable: true } album)
+{
+    <CollectionEditor @key="album.Id" Album="album" />
+}
+else
+{
+    <PageTitle>Panini Tracker</PageTitle>
+    <div class="app-shell">
+        <h1>@(Catalog.Find(AlbumId)?.Name ?? "Το άλμπουμ δεν βρέθηκε")</h1>
+        <p>@(Catalog.Find(AlbumId) == null ? "Ελέγξτε τη διεύθυνση ή επιλέξτε μια συλλογή." : "Σύντομα διαθέσιμο")</p>
+    </div>
+}
+
+@code {
+    [Parameter] public string? AlbumId { get; set; }
+    public override Task SetParametersAsync(ParameterView parameters)
+    {
+        // The bare /album route omits the parameter on a reused page.
+        AlbumId = null;
+        return base.SetParametersAsync(parameters);
+    }
+}

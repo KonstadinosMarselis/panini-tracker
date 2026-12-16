@@ -243,6 +243,112 @@ public class AlbumStorageTests
         Assert.Equal(before, js.Items["panini_save_test-only"]);
     }
 
+    [Fact]
+    public void CatalogProvidesOnlyOnePlayableAlbumAndNoEuroLeagueList()
+    {
+        var catalog = new AlbumCatalogService(Open());
+        Assert.Equal(2, catalog.Albums.Select(a => a.Id).Distinct().Count());
+        Assert.Same(Fifa, Assert.Single(catalog.Albums, a => a.IsAvailable));
+        Assert.NotNull(Fifa.ListResource);
+        var upcoming = catalog.Find("euroleague-2026-2027")!;
+        Assert.False(upcoming.IsAvailable);
+        Assert.Null(upcoming.ListResource);
+        Assert.Null(catalog.Find(null));
+    }
+
+    [Theory]
+    [InlineData("unknown")]
+    [InlineData("euroleague-2026-2027")]
+    public async Task UnavailableRoutesDoNotTouchStorage(string id)
+    {
+        var catalog = new AlbumCatalogService(Open());
+        await Assert.ThrowsAsync<InvalidDataException>(() => catalog.OpenAsync(id));
+        await Assert.ThrowsAsync<InvalidDataException>(() => catalog.PreviewAsync(id));
+        Assert.Empty(js.Items);
+    }
+
+    [Fact]
+    public async Task DashboardDoesNotInitializeUntilFirstOpen()
+    {
+        var catalog = new AlbumCatalogService(Open());
+        var summary = await catalog.PreviewAsync(Fifa.Id);
+        Assert.Equal((0, 979), (summary.Owned, summary.Total));
+        Assert.Empty(js.Items);
+        var first = await catalog.OpenAsync(Fifa.Id);
+        Assert.Equal(979, first.AllStickers.Count);
+        Assert.Equal(82, first.StickerPages["ARG1"]);
+        Assert.Contains(Key, js.Items.Keys);
+        await catalog.OpenAsync(Fifa.Id);
+        Assert.Equal(1, js.Writes);
+    }
+
+    [Fact]
+    public async Task PreviewReadsLegacyButOnlyOpeningMigratesIt()
+    {
+        var raw = js.Items[Old] = Legacy();
+        var catalog = new AlbumCatalogService(Open());
+        Assert.Equal(3, (await catalog.PreviewAsync(Fifa.Id)).Owned);
+        Assert.Equal(0, js.Writes);
+        var opened = await catalog.OpenAsync(Fifa.Id);
+        Assert.Equal(raw, JsonSerializer.Serialize(opened.GetSaveData()));
+        Assert.Equal(raw, js.Items[Old]);
+        Assert.Equal(1, js.Writes);
+    }
+
+    [Fact]
+    public async Task ExistingCustomListAndUnsavedStateAreIsolatedAcrossNavigation()
+    {
+        var raw = js.Items[Key] = AlbumStorageService.ExportBackup(Fifa, Sample("X1"));
+        var catalog = new AlbumCatalogService(Open());
+        var first = await catalog.OpenAsync(Fifa.Id);
+        first.RemoveOwnedCode("X1");
+        first.ImportDuplicates("X1");
+        await Assert.ThrowsAsync<InvalidDataException>(() => catalog.OpenAsync("euroleague-2026-2027"));
+        var summary = await catalog.PreviewAsync(Fifa.Id);
+        Assert.Equal((1, 1, 100d), (summary.Owned, summary.Total, summary.CompletionPercentage));
+        var next = await catalog.OpenAsync(Fifa.Id);
+        Assert.NotSame(first, next);
+        Assert.Equal("X1", Assert.Single(next.OwnedStickers));
+        Assert.Empty(next.DuplicateStickers);
+        Assert.Equal(raw, js.Items[Key]);
+        Assert.Equal(0, js.Writes);
+    }
+
+    [Theory]
+    [InlineData(Old)]
+    [InlineData(Key)]
+    public async Task LoadFailureNeverTriggersDefaultInitialization(string key)
+    {
+        js.Items[key] = "{";
+        var catalog = new AlbumCatalogService(Open());
+        await Assert.ThrowsAsync<InvalidDataException>(() => catalog.PreviewAsync(Fifa.Id));
+        await Assert.ThrowsAsync<InvalidDataException>(() => catalog.OpenAsync(Fifa.Id));
+        Assert.Equal(0, js.Writes);
+        Assert.Single(js.Items);
+        Assert.Equal("{", js.Items[key]);
+    }
+
+    [Fact]
+    public async Task DashboardCannotRefreshTheEditorsWriteSnapshot()
+    {
+        var storage = Open();
+        var catalog = new AlbumCatalogService(storage);
+        var editor = await catalog.OpenAsync(Fifa.Id);
+        var newer = js.Items[Key] = AlbumStorageService.ExportBackup(Fifa, Sample("X1"));
+        Assert.Equal(1, (await catalog.PreviewAsync(Fifa.Id)).Owned);
+        await Assert.ThrowsAsync<InvalidDataException>(() => storage.SaveAsync(Fifa, editor.GetSaveData()));
+        Assert.Equal(newer, js.Items[Key]);
+    }
+
+    [Fact]
+    public async Task FailedFirstSaveDoesNotReturnAnEditableCollection()
+    {
+        var catalog = new AlbumCatalogService(Open());
+        js.Fail = true;
+        await Assert.ThrowsAsync<JSException>(() => catalog.OpenAsync(Fifa.Id));
+        Assert.Empty(js.Items);
+    }
+
     private sealed class MemoryJs : IJSRuntime
     {
         public Dictionary<string, string> Items { get; } = new();
