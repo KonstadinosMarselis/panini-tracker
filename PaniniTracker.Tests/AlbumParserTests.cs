@@ -17,8 +17,8 @@ public class AlbumParserTests
         var source = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "PANINI_FIFA2026_ALBUM_LIST.txt"));
         var c = new CollectionService();
         c.ImportAlbumList(source.ReplaceLineEndings(newline));
-        Assert.Equal(979, c.AllStickers.Count);
-        Assert.Equal(979, c.StickerPages.Count);
+        Assert.Equal(991, c.AllStickers.Count);
+        Assert.Equal(991, c.StickerPages.Count);
         var teams = ("MEX RSA KOR CZE CAN BIH QAT SUI BRA MAR HAI SCO USA PAR AUS TUR GER CUW CIV ECU NED JPN SWE TUN " +
             "BEL EGY IRN NZL ESP CPV KSA URU FRA SEN IRQ NOR ARG ALG AUT JOR POR COD UZB COL ENG CRO GHA PAN").Split(' ');
         for (int i = 0; i < teams.Length; i++)
@@ -27,6 +27,8 @@ public class AlbumParserTests
         int[] pages = [1,1,1,1,2,2,3,3,106,106,107,107,107,108,108,109,109,109,109];
         for (int i = 0; i < pages.Length; i++)
             Assert.Equal(pages[i], c.StickerPages["FWC" + (i + 1)]);
+        for (int i = 1; i <= 12; i++)
+            Assert.Equal(112, c.StickerPages["COC" + i]);
         Assert.Null(c.GetSaveData().Metadata);
     }
 

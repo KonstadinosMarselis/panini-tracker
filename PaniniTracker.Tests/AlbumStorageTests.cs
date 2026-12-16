@@ -172,7 +172,7 @@ public class AlbumStorageTests
         js.Fail = true;
         await Assert.ThrowsAsync<JSException>(() => storage.SaveAsync(Fifa, data));
         Assert.True(storage.TryRestoreSnapshot(Fifa, out var previous));
-        Assert.Equal(979, previous.Pages.Count);
+        Assert.Equal(991, previous.Pages.Count);
         Assert.Equal(before, js.Items[Key]);
     }
 
@@ -274,10 +274,10 @@ public class AlbumStorageTests
     {
         var catalog = new AlbumCatalogService(Open());
         var summary = await catalog.PreviewAsync(Fifa.Id);
-        Assert.Equal((0, 979), (summary.Owned, summary.Total));
+        Assert.Equal((0, 991), (summary.Owned, summary.Total));
         Assert.Empty(js.Items);
         var first = await catalog.OpenAsync(Fifa.Id);
-        Assert.Equal(979, first.AllStickers.Count);
+        Assert.Equal(991, first.AllStickers.Count);
         Assert.Equal(82, first.StickerPages["ARG1"]);
         Assert.Contains(Key, js.Items.Keys);
         await catalog.OpenAsync(Fifa.Id);
@@ -383,6 +383,111 @@ public class AlbumStorageTests
         Assert.Equal("Rare", restored.CategoryOf("S243"));
         Assert.Equal(29, restored.StickerPages["243"]);
         Assert.Equal(original, js.Items[Key]);
+    }
+
+    private static SaveData FifaFixture(int count)
+    {
+        var data = JsonSerializer.Deserialize<SaveData>(Legacy())!;
+        if (count == 979)
+        {
+            data.All.RemoveAll(code => code.StartsWith("COC"));
+            for (var i = 1; i <= 12; i++) data.Pages.Remove("COC" + i);
+            data.Ignored.Add("COC3");
+        }
+        else data.Duplicates["COC3"] = 4;
+        data.All.Reverse();
+        data.Owned = [.. data.All];
+        return data;
+    }
+
+    private static void AssertFifaPreserved(SaveData source, SaveData actual)
+    {
+        Assert.Equal(991, actual.All.Distinct().Count());
+        Assert.Equal(991, actual.All.Count);
+        Assert.Equal(991, actual.Pages.Count);
+        Assert.Equal(source.Owned, actual.Owned);
+        Assert.Equal(source.Ignored, actual.Ignored);
+        Assert.Equal(source.Duplicates, actual.Duplicates);
+        foreach (var (code, page) in source.Pages)
+            Assert.Equal(page, actual.Pages[code]);
+        for (int i = 1; i <= 12; i++)
+            Assert.Equal(112, actual.Pages["COC" + i]);
+    }
+
+    [Theory]
+    [InlineData(979, true)]
+    [InlineData(991, true)]
+    [InlineData(979, false)]
+    [InlineData(991, false)]
+    public async Task BothFifaLayoutsAreReadOnlyOnPreviewAndIdempotentOnOpen(int count, bool legacy)
+    {
+        var source = FifaFixture(count);
+        var raw = js.Items[legacy ? Old : Key] = legacy
+            ? JsonSerializer.Serialize(source) : AlbumStorageService.ExportBackup(Fifa, source);
+        var catalog = new AlbumCatalogService(Open());
+        var preview = await catalog.PreviewAsync(Fifa.Id);
+        Assert.Equal((991, count), (preview.Total, preview.Owned));
+        Assert.Equal(0, js.Writes);
+        var c = await catalog.OpenAsync(Fifa.Id);
+        AssertFifaPreserved(source, c.GetSaveData());
+        Assert.Equal(count == 979 ? 0 : 12, c.GetCategorySummary("Coca-Cola").Owned);
+        AssertFifaPreserved(source, (await Open().LoadAsync(Fifa))!);
+        Assert.Equal(legacy || count == 979 ? 1 : 0, js.Writes);
+        if (legacy) Assert.Equal(raw, js.Items[Old]);
+    }
+
+    [Theory]
+    [InlineData(979)]
+    [InlineData(991)]
+    public async Task RestoreOldFifaBackupsPreservesInventoryAndRequiresApproval(int count)
+    {
+        var source = FifaFixture(count);
+        var storage = Open();
+        await new AlbumCatalogService(storage).OpenAsync(Fifa.Id);
+        var original = js.Items[Key];
+        var json = JsonSerializer.Serialize(source);
+        Assert.Null(await storage.ImportBackupAsync(Fifa, json, () => Task.FromResult(false)));
+        Assert.Equal(original, js.Items[Key]);
+        AssertFifaPreserved(source, (await storage.ImportBackupAsync(Fifa, json, () => Task.FromResult(true)))!);
+        AssertFifaPreserved(source, (await Open().LoadAsync(Fifa))!);
+    }
+
+    [Theory]
+    [InlineData(979)]
+    [InlineData(991)]
+    public async Task CustomPagesAreNotReplacedOrMisidentified(int count)
+    {
+        var data = FifaFixture(count);
+        data.Pages["ARG1"] = 400;
+        var legacy = js.Items[Old] = JsonSerializer.Serialize(data);
+        await Assert.ThrowsAsync<InvalidDataException>(() => Open().LoadAsync(Fifa));
+        Assert.Equal(legacy, js.Items[Old]);
+        var tagged = js.Items[Key] = AlbumStorageService.ExportBackup(Fifa, data);
+        var loaded = await new AlbumCatalogService(Open()).OpenAsync(Fifa.Id);
+        Assert.Equal(count, loaded.AllStickers.Count);
+        Assert.Equal(400, loaded.StickerPages["ARG1"]);
+        Assert.Equal(tagged, js.Items[Key]);
+        Assert.Equal(0, js.Writes);
+    }
+
+    [Fact]
+    public async Task CustomLabelsPreventAutomaticExpansion()
+    {
+        var data = FifaFixture(979);
+        data.Metadata = new() { ["ARG1"] = new("Custom", null) };
+        var tagged = js.Items[Key] = AlbumStorageService.ExportBackup(Fifa, data);
+        Assert.Equal(979, (await Open().LoadAsync(Fifa))!.All.Count);
+        Assert.Equal(tagged, js.Items[Key]);
+        Assert.Equal(0, js.Writes);
+    }
+
+    [Fact]
+    public async Task FailedExpansionLeavesOriginalTaggedSaveIntact()
+    {
+        var raw = js.Items[Key] = AlbumStorageService.ExportBackup(Fifa, FifaFixture(979));
+        js.Fail = true;
+        await Assert.ThrowsAsync<JSException>(() => Open().LoadAsync(Fifa));
+        Assert.Equal(raw, js.Items[Key]);
     }
 
     private sealed class MemoryJs : IJSRuntime

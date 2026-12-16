@@ -16,17 +16,38 @@ public class CollectionServiceTests
     }
 
     [Fact]
-    public void FifaListHas979UniqueStickersAndExpectedPages()
+    public void CocaColaIsRequiredAndFilterable()
     {
         var c = Fifa();
-        Assert.Equal(979, c.AllStickers.Count);
-        Assert.Equal(979, c.StickerPages.Count);
+        c.AddOwnedCodes(c.AllStickers.Where(code => !code.StartsWith("COC")).ToList());
+        Assert.Equal(979, c.GetSummary().Owned);
+        Assert.Equal(98.8, c.GetSummary().CompletionPercentage);
+        Assert.Equal(12, c.GetSummary().Missing);
+        Assert.Contains("Coca-Cola", c.GetGroups());
+        Assert.Equal(12, c.GetMissingRows("", "Coca-Cola", "Σελίδα").Count);
+        Assert.Equal(12, c.GetMissingRows("", "ΟΛΑ", "Σελίδα", "Coca-Cola").Count);
+        c.AddOwnedCodes("coc1-coc12");
+        c.AddOwnedCodes("COC1");
+        Assert.Equal(12, c.GetOwnedRows("", "Coca-Cola", "Σελίδα").Count);
+        Assert.Single(c.GetDuplicateRows("", "Coca-Cola", "Σελίδα"));
+        Assert.Equal(12, c.GetCategorySummary("Coca-Cola").Owned);
+        Assert.Equal(100d, c.GetGroupStats().Single(g => g.Group == "Coca-Cola").CompletionPercentage);
+        Assert.Equal(991, c.GetSummary().Owned);
+        Assert.Equal(100d, c.GetSummary().CompletionPercentage);
+    }
+
+    [Fact]
+    public void FifaListHas991UniqueStickersAndExpectedPages()
+    {
+        var c = Fifa();
+        Assert.Equal(991, c.AllStickers.Count);
+        Assert.Equal(991, c.StickerPages.Count);
         Assert.Equal(1, c.StickerPages["FWC1"]);
         Assert.Equal(109, c.StickerPages["FWC19"]);
         Assert.Equal(8, c.StickerPages["MEX1"]);
         Assert.Equal(82, c.StickerPages["ARG20"]);
         Assert.Equal(104, c.StickerPages["PAN20"]);
-        Assert.Equal(979, c.GetSummary().Missing);
+        Assert.Equal(991, c.GetSummary().Missing);
     }
 
     [Fact]
@@ -71,7 +92,7 @@ public class CollectionServiceTests
         Assert.False(c.RemoveOwnedCode("ARG1"));
         Assert.Equal(2, c.RemoveOwnedCodes("ARG2-3 MEX1"));
         Assert.Equal("ARG4", Assert.Single(c.OwnedStickers));
-        Assert.Equal(978, c.GetSummary().Missing);
+        Assert.Equal(990, c.GetSummary().Missing);
     }
 
     [Fact]
@@ -93,8 +114,8 @@ public class CollectionServiceTests
         c.AddOwnedCodes("ARG1-20 MEX1-19");
         c.AddOwnedCodes("ARG1");
         var summary = c.GetSummary();
-        Assert.Equal((979, 39, 940), (summary.Total, summary.Owned, summary.Missing));
-        Assert.Equal(4.0, summary.CompletionPercentage);
+        Assert.Equal((991, 39, 952), (summary.Total, summary.Owned, summary.Missing));
+        Assert.Equal(3.9, summary.CompletionPercentage);
     }
 
     [Fact]
@@ -103,7 +124,7 @@ public class CollectionServiceTests
         var c = Fifa();
         c.AddOwnedCodes("ARG1-20 MEX1-19");
         var groups = c.GetGroupStats();
-        Assert.Equal(49, groups.Count);
+        Assert.Equal(50, groups.Count);
         Assert.Equal(19, groups.Single(g => g.Group == "FWC").Total);
         var mex = groups.Single(g => g.Group == "MEX");
         Assert.Equal((19, 20, 1, 95d), (mex.Owned, mex.Total, mex.Missing, mex.CompletionPercentage));

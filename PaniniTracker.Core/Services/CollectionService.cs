@@ -167,7 +167,12 @@ namespace PaniniTracker.Core.Services
                 .Select(ToStickerRow)
                 .ToList();
         }
-        public string? CategoryOf(string code) => metadata.GetValueOrDefault(code)?.Category;
+        // Legacy FIFA saves have no metadata. Resolve the category without rewriting them.
+        private bool IsCocaCola(string code) =>
+            album.Id == AlbumDefinition.Fifa.Id && AlbumDefinition.IsCocaColaCode(code);
+
+        public string? CategoryOf(string code) => metadata.GetValueOrDefault(code)?.Category
+            ?? (IsCocaCola(code) ? AlbumDefinition.CocaCola : null);
 
         private bool IsExtra(string code) => album.HasExtras && StickerEdition.IsExtra(CategoryOf(code));
 
@@ -316,6 +321,7 @@ namespace PaniniTracker.Core.Services
         {
             if (metadata.TryGetValue(code, out var label) && label.Group != null)
                 return label.Group;
+            if (IsCocaCola(code)) return AlbumDefinition.CocaCola;
             if (!album.InferGroupFromPrefix) return "";
             var match = Regex.Match(code, @"^[A-Z]+");
             return match.Success ? match.Value : "";

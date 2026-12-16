@@ -45,8 +45,11 @@ public sealed class AlbumStorageService(BrowserStorageService browser)
         var raw = await browser.ReadRawAsync(key);
         if (raw != null)
         {
-            var data = Decode(album, raw, allowLegacy: false);
-            snapshots[key] = raw;
+            var data = Decode(album, raw, allowLegacy: false, out var expanded);
+            if (expanded)
+                await WriteAsync(album, data, raw);
+            else
+                snapshots[key] = raw;
             return data;
         }
 
@@ -124,8 +127,38 @@ public sealed class AlbumStorageService(BrowserStorageService browser)
         return data;
     }
 
-    private static SaveData Decode(AlbumDefinition album, string json, bool allowLegacy)
+    // Only the two exact published layouts identify an untagged FIFA backup.
+    // A tagged custom list remains authoritative even if it has the same size.
+    private static bool NormalizeFifa(SaveData data, bool legacy)
     {
+        var current = FifaPages.Value;
+        var codes = data.All.ToHashSet();
+        bool original = codes.Count == 979;
+        bool recognized = (original || codes.Count == current.Count)
+            && codes.Count == data.All.Count && data.Pages.Count == codes.Count
+            && data.Owned.All(codes.Contains)
+            && codes.All(code => (!original || !AlbumDefinition.IsCocaColaCode(code))
+                && current.TryGetValue(code, out var expected)
+                && data.Pages.TryGetValue(code, out var page) && page == expected);
+
+        if (!recognized && legacy)
+            throw new InvalidDataException("Η παλιά συλλογή δεν ταυτοποιήθηκε ως FIFA World Cup 2026. Δεν έγινε αντικατάσταση.");
+        if (!recognized || !original) return false;
+
+        foreach (var (code, page) in current.Where(p => AlbumDefinition.IsCocaColaCode(p.Key)))
+        {
+            data.All.Add(code);
+            data.Pages.Add(code, page);
+        }
+        return true;
+    }
+
+    private static SaveData Decode(AlbumDefinition album, string json, bool allowLegacy) =>
+        Decode(album, json, allowLegacy, out _);
+
+    private static SaveData Decode(AlbumDefinition album, string json, bool allowLegacy, out bool expanded)
+    {
+        expanded = false;
         try
         {
             using var doc = JsonDocument.Parse(json);
@@ -169,14 +202,8 @@ public sealed class AlbumStorageService(BrowserStorageService browser)
                 throw new JsonException();
             ValidateMetadata(data);
 
-            if (legacy)
-            {
-                var pages = FifaPages.Value;
-                if (!pages.Keys.ToHashSet().SetEquals(data.All) || data.All.Count != pages.Count ||
-                    data.Pages.Count != pages.Count || pages.Any(p => data.Pages.GetValueOrDefault(p.Key) != p.Value) ||
-                    !data.Owned.All(pages.ContainsKey))
-                    throw new InvalidDataException("Η παλιά συλλογή δεν ταυτοποιήθηκε ως FIFA World Cup 2026. Δεν έγινε αντικατάσταση.");
-            }
+            if (album.Id == AlbumDefinition.Fifa.Id && data.Metadata == null)
+                expanded = NormalizeFifa(data, legacy);
             return data;
         }
         catch (JsonException ex)
