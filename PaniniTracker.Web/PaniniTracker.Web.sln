@@ -7,6 +7,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "PaniniTracker.Web", "Panini
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "PaniniTracker.Core", "..\PaniniTracker.Core\PaniniTracker.Core.csproj", "{1C82259A-33E3-49FF-9E8B-06D41084BB0F}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "PaniniTracker.Tests", "..\PaniniTracker.Tests\PaniniTracker.Tests.csproj", "{05EA0DBB-E88A-448F-B6C2-D3E63C589028}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -21,6 +23,10 @@ Global
 		{1C82259A-33E3-49FF-9E8B-06D41084BB0F}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{1C82259A-33E3-49FF-9E8B-06D41084BB0F}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{1C82259A-33E3-49FF-9E8B-06D41084BB0F}.Release|Any CPU.Build.0 = Release|Any CPU
+		{05EA0DBB-E88A-448F-B6C2-D3E63C589028}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{05EA0DBB-E88A-448F-B6C2-D3E63C589028}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{05EA0DBB-E88A-448F-B6C2-D3E63C589028}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{05EA0DBB-E88A-448F-B6C2-D3E63C589028}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
