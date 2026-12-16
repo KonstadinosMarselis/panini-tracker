@@ -10,6 +10,14 @@ namespace PaniniTracker.Core.Services
 {
     public class CollectionService
     {
+        private readonly AlbumDefinition album;
+        private Dictionary<string, StickerMetadata> metadata = new();
+        public IReadOnlyDictionary<string, StickerMetadata> Metadata => metadata;
+
+        public CollectionService() : this(AlbumDefinition.Fifa) { }
+
+        public CollectionService(AlbumDefinition album) => this.album = album;
+
         public HashSet<string> AllStickers { get; private set; } = new();
 
         public HashSet<string> OwnedStickers { get; private set; } = new();
@@ -23,8 +31,9 @@ namespace PaniniTracker.Core.Services
             AllStickers = data.All.ToHashSet();
             OwnedStickers = data.Owned.ToHashSet();
             IgnoredCodes = data.Ignored.ToHashSet();
-            StickerPages = data.Pages;
-            DuplicateStickers = data.Duplicates ?? new();
+            StickerPages = new(data.Pages);
+            DuplicateStickers = data.Duplicates == null ? new() : new(data.Duplicates);
+            metadata = data.Metadata == null ? new() : new(data.Metadata);
         }
         public SaveData GetSaveData()
         {
@@ -33,18 +42,30 @@ namespace PaniniTracker.Core.Services
                 All = AllStickers.ToList(),
                 Owned = OwnedStickers.ToList(),
                 Ignored = IgnoredCodes.ToList(),
-                Pages = StickerPages,
-                Duplicates = DuplicateStickers
+                Pages = new(StickerPages),
+                Duplicates = new(DuplicateStickers),
+                Metadata = metadata.Count == 0 ? null : new(metadata)
             };
         }
         public void ImportAlbumList(string text)
         {
-            var stickers = ParseAlbumList(text);
+            var stickers = AlbumListParser.Parse(text, album);
+            var codes = stickers.Select(s => s.Code).ToHashSet();
+            if (!OwnedStickers.IsSubsetOf(codes))
+                throw new InvalidDataException("Η νέα λίστα δεν περιλαμβάνει όλα τα αποκτημένα αυτοκόλλητα. Η συλλογή διατηρήθηκε.");
 
-            AllStickers = stickers.Select(x => x.Code).ToHashSet();
-            StickerPages = stickers.ToDictionary(x => x.Code, x => x.Page);
+            var pages = stickers.ToDictionary(s => s.Code, s => s.Page);
+            var labels = stickers.Where(s => s.Group != null || s.Category != null)
+                .ToDictionary(s => s.Code, s => new StickerMetadata(s.Group, s.Category));
+            AllStickers = codes;
+            StickerPages = pages;
+            metadata = labels;
+        }
 
-            OwnedStickers.RemoveWhere(code => !AllStickers.Contains(code));
+        public void ImportDuplicates(string text)
+        {
+            foreach (var code in ParseDuplicateCodes(text))
+                DuplicateStickers[code] = DuplicateStickers.GetValueOrDefault(code) + 1;
         }
         public AddStickerResult AddOwnedCodes(string text)
         {
@@ -166,7 +187,7 @@ namespace PaniniTracker.Core.Services
         public List<GroupStatsRow> GetGroupStats()
         {
             return AllStickers
-                .GroupBy(GetPrefix)
+                .GroupBy(GetGroup)
                 .Where(g => !string.IsNullOrWhiteSpace(g.Key))
                 .Select(g =>
                 {
@@ -201,7 +222,7 @@ namespace PaniniTracker.Core.Services
         public List<string> GetGroups()
         {
             var groups = AllStickers
-                .Select(GetPrefix)
+                .Select(GetGroup)
                 .Where(x => !string.IsNullOrWhiteSpace(x))
                 .Distinct()
                 .OrderBy(x => x)
@@ -225,158 +246,15 @@ namespace PaniniTracker.Core.Services
 
             return string.Join(Environment.NewLine, lines);
         }
-        public static List<string> ParseCodes(string text)
-        {
-            var result = new List<string>();
+        public static List<string> ParseCodes(string text) =>
+            AlbumListParser.ParseInput(text).Distinct().ToList();
 
-            var parts = Regex.Split(text.ToUpperInvariant(), @"[\s,;]+")
-                .Where(x => !string.IsNullOrWhiteSpace(x));
+        public static List<string> ParseDuplicateCodes(string text) =>
+            AlbumListParser.ParseInput(text);
 
-            foreach (var part in parts)
-            {
-                var range = Regex.Match(part, @"^([A-Z]+)(\d+)-([A-Z]*)(\d+)$");
+        public static List<StickerDefinition> ParseAlbumList(string text) =>
+            AlbumListParser.Parse(text, AlbumDefinition.Fifa);
 
-                if (range.Success)
-                {
-                    var prefix1 = range.Groups[1].Value;
-                    var start = int.Parse(range.Groups[2].Value);
-                    var prefix2 = range.Groups[3].Value;
-                    var end = int.Parse(range.Groups[4].Value);
-
-                    var prefix = string.IsNullOrEmpty(prefix2)
-                        ? prefix1
-                        : prefix2;
-
-                    for (int i = Math.Min(start, end); i <= Math.Max(start, end); i++)
-                        result.Add($"{prefix}{i}");
-
-                    continue;
-                }
-
-                result.Add(part.Trim());
-            }
-
-            return result.Distinct().ToList();
-        }
-        public static List<string> ParseDuplicateCodes(string text)
-        {
-            var result = new List<string>();
-
-            var parts = Regex.Split(text.ToUpperInvariant(), @"[\s,;]+")
-                .Where(x => !string.IsNullOrWhiteSpace(x));
-
-            foreach (var part in parts)
-            {
-                var range = Regex.Match(part, @"^([A-Z]+)(\d+)-([A-Z]*)(\d+)$");
-
-                if (range.Success)
-                {
-                    var prefix1 = range.Groups[1].Value;
-                    var start = int.Parse(range.Groups[2].Value);
-                    var prefix2 = range.Groups[3].Value;
-                    var end = int.Parse(range.Groups[4].Value);
-
-                    var prefix = string.IsNullOrEmpty(prefix2)
-                        ? prefix1
-                        : prefix2;
-
-                    for (int i = Math.Min(start, end); i <= Math.Max(start, end); i++)
-                    {
-                        result.Add($"{prefix}{i}");
-                    }
-
-                    continue;
-                }
-
-                result.Add(part.Trim());
-            }
-
-            return result;
-        }
-        public static List<StickerDefinition> ParseAlbumList(string text)
-        {
-            var result = new List<StickerDefinition>();
-
-            foreach (var rawLine in text.Split(Environment.NewLine))
-            {
-                var line = rawLine.Trim().ToUpperInvariant();
-
-                if (string.IsNullOrWhiteSpace(line))
-                    continue;
-
-                var parts = line.Split('|');
-
-                if (parts.Length != 2)
-                    continue;
-
-                if (!int.TryParse(parts[0].Trim(), out int page))
-                    continue;
-
-                var codePart = parts[1]
-                    .Replace("&", " ")
-                    .Replace(",", " ")
-                    .Replace(";", " ")
-                    .Trim();
-
-                var tokens = Regex.Split(codePart, @"\s+")
-                    .Where(x => !string.IsNullOrWhiteSpace(x));
-
-                foreach (var tokenRaw in tokens)
-                {
-                    var token = Regex.Replace(tokenRaw, @"\s+", "");
-
-                    var range = Regex.Match(token, @"^([A-Z]+)(\d+)-([A-Z]*)(\d+)$");
-
-                    if (range.Success)
-                    {
-                        var prefix1 = range.Groups[1].Value;
-                        var start = int.Parse(range.Groups[2].Value);
-                        var prefix2 = range.Groups[3].Value;
-                        var end = int.Parse(range.Groups[4].Value);
-
-                        var prefix = string.IsNullOrEmpty(prefix2)
-                            ? prefix1
-                            : prefix2;
-
-                        for (int i = Math.Min(start, end); i <= Math.Max(start, end); i++)
-                        {
-                            result.Add(new StickerDefinition
-                            {
-                                Code = $"{prefix}{i}",
-                                Page = page
-                            });
-                        }
-
-                        continue;
-                    }
-
-                    if (Regex.IsMatch(token, @"^[A-Z]+$"))
-                    {
-                        for (int i = 1; i <= 20; i++)
-                        {
-                            result.Add(new StickerDefinition
-                            {
-                                Code = $"{token}{i}",
-                                Page = page
-                            });
-                        }
-
-                        continue;
-                    }
-
-                    result.Add(new StickerDefinition
-                    {
-                        Code = token,
-                        Page = page
-                    });
-                }
-            }
-
-            return result
-                .GroupBy(x => x.Code)
-                .Select(x => x.First())
-                .ToList();
-        }
         private bool MatchFilter(string code, string search, string group)
         {
             search = search.Trim().ToUpperInvariant();
@@ -384,7 +262,7 @@ namespace PaniniTracker.Core.Services
             if (!string.IsNullOrWhiteSpace(search) && !code.Contains(search))
                 return false;
 
-            if (group != "ΟΛΑ" && !code.StartsWith(group))
+            if (group != "ΟΛΑ" && GetGroup(code) != group)
                 return false;
 
             return true;
@@ -408,8 +286,11 @@ namespace PaniniTracker.Core.Services
 
             return codes.OrderBy(NaturalSortKey);
         }
-        private static string GetPrefix(string code)
+        private string GetGroup(string code)
         {
+            if (metadata.TryGetValue(code, out var label) && label.Group != null)
+                return label.Group;
+            if (!album.InferGroupFromPrefix) return "";
             var match = Regex.Match(code, @"^[A-Z]+");
             return match.Success ? match.Value : "";
         }

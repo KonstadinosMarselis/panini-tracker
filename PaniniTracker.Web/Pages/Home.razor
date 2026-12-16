@@ -252,7 +252,12 @@
 
         var text = await reader.ReadToEndAsync();
 
-        Collection.ImportAlbumList(text);
+        try { Collection.ImportAlbumList(text); }
+        catch (InvalidDataException ex)
+        {
+            Message = ex.Message;
+            return;
+        }
 
         if (!await SaveAsync()) return;
 
@@ -269,7 +274,13 @@
 
         var text = await reader.ReadToEndAsync();
 
-        var result = Collection.AddOwnedCodes(text);
+        AddStickerResult result;
+        try { result = Collection.AddOwnedCodes(text); }
+        catch (InvalidDataException ex)
+        {
+            Message = ex.Message;
+            return;
+        }
 
         if (!await SaveAsync()) return;
 
@@ -283,7 +294,13 @@
     }
     private async Task AddOwned()
     {
-        var result = Collection.AddOwnedCodes(InputText);
+        AddStickerResult result;
+        try { result = Collection.AddOwnedCodes(InputText); }
+        catch (InvalidDataException ex)
+        {
+            Message = ex.Message;
+            return;
+        }
 
         if (!await SaveAsync()) return;
 
@@ -297,7 +314,13 @@
 
     private async Task RemoveOwned()
     {
-        var removed = Collection.RemoveOwnedCodes(InputText);
+        int removed;
+        try { removed = Collection.RemoveOwnedCodes(InputText); }
+        catch (InvalidDataException ex)
+        {
+            Message = ex.Message;
+            return;
+        }
 
         if (!await SaveAsync()) return;
 
@@ -438,14 +461,11 @@
 
         var text = await reader.ReadToEndAsync();
 
-        var codes = CollectionService.ParseDuplicateCodes(text);
-
-        foreach (var code in codes)
+        try { Collection.ImportDuplicates(text); }
+        catch (InvalidDataException ex)
         {
-            if (!Collection.DuplicateStickers.ContainsKey(code))
-                Collection.DuplicateStickers[code] = 0;
-
-            Collection.DuplicateStickers[code]++;
+            Message = ex.Message;
+            return;
         }
 
         if (!await SaveAsync()) return;

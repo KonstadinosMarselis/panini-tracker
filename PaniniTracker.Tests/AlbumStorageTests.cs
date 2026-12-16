@@ -208,6 +208,41 @@ public class AlbumStorageTests
         }
     }
 
+    [Fact]
+    public async Task MetadataSurvivesStorageAndBackupWithoutChangingPlainSaves()
+    {
+        var c = new CollectionService(Other);
+        c.ImportAlbumList("4 | 001-003 | Group A | Special");
+        var storage = Open();
+        await storage.LoadAsync(Other);
+        await storage.SaveAsync(Other, c.GetSaveData());
+        var saved = (await Open().LoadAsync(Other))!;
+        var backup = AlbumStorageService.ExportBackup(Other, saved);
+        Assert.Equal(3, JsonSerializer.Deserialize<AlbumSaveData>(backup)!.SchemaVersion);
+        c.LoadData((await storage.ImportBackupAsync(Other, backup, () => Task.FromResult(true)))!);
+        Assert.Equal("Special", c.Metadata["003"].Category);
+        Assert.Equal("Group A", Assert.Single(c.GetGroupStats()).Group);
+        Assert.Equal(2, JsonSerializer.Deserialize<AlbumSaveData>(
+            AlbumStorageService.ExportBackup(Other, Sample("A1")))!.SchemaVersion);
+    }
+
+    [Theory]
+    [InlineData(2, "A1")]
+    [InlineData(3, "missing")]
+    [InlineData(3, null)]
+    public async Task InvalidMetadataOrVersionDoesNotOverwrite(int version, string? code)
+    {
+        var storage = Open();
+        await storage.LoadAsync(Other);
+        var original = Sample("A1");
+        await storage.SaveAsync(Other, original);
+        var before = js.Items["panini_save_test-only"];
+        if (code != null) original.Metadata = new() { [code] = new("A", null) };
+        var json = JsonSerializer.Serialize(new AlbumSaveData(Other.Id, version, original));
+        await Assert.ThrowsAsync<InvalidDataException>(() => storage.ImportBackupAsync(Other, json, NoPrompt));
+        Assert.Equal(before, js.Items["panini_save_test-only"]);
+    }
+
     private sealed class MemoryJs : IJSRuntime
     {
         public Dictionary<string, string> Items { get; } = new();

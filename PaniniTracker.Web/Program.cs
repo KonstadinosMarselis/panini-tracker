@@ -10,7 +10,7 @@ var builder = WebAssemblyHostBuilder.CreateDefault(args);
 builder.RootComponents.Add<App>("#app");
 builder.RootComponents.Add<HeadOutlet>("head::after");
 
-builder.Services.AddScoped<CollectionService>();
+builder.Services.AddTransient<CollectionService>();
 builder.Services.AddScoped<BrowserStorageService>();
 builder.Services.AddScoped<AlbumStorageService>();
 

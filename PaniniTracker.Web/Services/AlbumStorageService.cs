@@ -83,8 +83,26 @@ public sealed class AlbumStorageService(BrowserStorageService browser)
         snapshots[key] = json;
     }
 
-    public static string ExportBackup(AlbumDefinition album, SaveData data) =>
-        JsonSerializer.Serialize(new AlbumSaveData(album.Id, AlbumSaveData.CurrentVersion, data));
+    public static string ExportBackup(AlbumDefinition album, SaveData data)
+    {
+        ValidateMetadata(data);
+        var version = data.Metadata == null ? AlbumSaveData.BaseVersion : AlbumSaveData.CurrentVersion;
+        return JsonSerializer.Serialize(new AlbumSaveData(album.Id, version, data));
+    }
+
+    private static void ValidateMetadata(SaveData data)
+    {
+        if (data.Metadata == null) return;
+        var codes = data.All.ToHashSet();
+        foreach (var (code, label) in data.Metadata)
+        {
+            if (!codes.Contains(code) || label == null || label.Group == "ΟΛΑ" ||
+                (label.Group == null && label.Category == null) ||
+                (label.Group != null && string.IsNullOrWhiteSpace(label.Group)) ||
+                (label.Category != null && string.IsNullOrWhiteSpace(label.Category)))
+                throw new InvalidDataException("Μη έγκυρη αντιστοίχιση ομάδας ή κατηγορίας.");
+        }
+    }
 
     public async Task<SaveData?> ImportBackupAsync(AlbumDefinition album, string json, Func<Task<bool>> confirm)
     {
@@ -118,7 +136,7 @@ public sealed class AlbumStorageService(BrowserStorageService browser)
                 envelope = root.Deserialize<AlbumSaveData>(Options)!;
                 if (envelope.AlbumId != album.Id)
                     throw new InvalidDataException("Το αρχείο ανήκει σε διαφορετικό άλμπουμ.");
-                if (envelope.SchemaVersion != AlbumSaveData.CurrentVersion)
+                if (envelope.SchemaVersion is not (AlbumSaveData.BaseVersion or AlbumSaveData.CurrentVersion))
                     throw new InvalidDataException("Μη υποστηριζόμενη έκδοση αρχείου.");
             }
 
@@ -135,6 +153,12 @@ public sealed class AlbumStorageService(BrowserStorageService browser)
                 data.Duplicates.Values.Any(n => n < 0) ||
                 data.Duplicates.Values.Sum(n => (long)n) > int.MaxValue)
                 throw new JsonException();
+
+            bool expectsMetadata = envelope?.SchemaVersion == AlbumSaveData.CurrentVersion;
+            if (expectsMetadata != payload.TryGetProperty("Metadata", out _) ||
+                (expectsMetadata && data.Metadata == null))
+                throw new JsonException();
+            ValidateMetadata(data);
 
             if (legacy)
             {
