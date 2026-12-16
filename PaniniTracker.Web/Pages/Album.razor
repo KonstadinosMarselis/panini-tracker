@@ -4,7 +4,10 @@
 @inject AlbumCatalogService Catalog
 <nav class="album-nav" aria-label="Επιστροφή">
     <a href="./"><TrackerIcon Name="back" />Οι συλλογές μου</a>
-    <span class="brand"><span class="album-mark" aria-hidden="true"></span>Panini Tracker</span>
+    <div class="album-tools">
+        <span class="brand"><span class="album-mark" aria-hidden="true"></span>Panini Tracker</span>
+        <ThemeSelector />
+    </div>
 </nav>
 @if (Catalog.Find(AlbumId) is { IsAvailable: true } album)
 {

@@ -1,31 +1,4 @@
-﻿:root, :root[data-theme="midnight"] {
-    color-scheme: dark;
-    --background: #0b111e;
-    --ambient: #153344;
-    --surface: #151f31;
-    --surface-raised: #202e44;
-    --surface-inset: #0e1828;
-    --text: #f5f8ff;
-    --muted: #b6c5dc;
-    --border: #304158;
-    --primary: #70efd0;
-    --secondary: #a7bfff;
-    --on-primary: #082d30;
-    --button: var(--surface-raised);
-    --button-hover: #304460;
-    --primary-hover: #abffea;
-    --pressed: #233d48;
-    --focus: #e3f6ff;
-    --success: #70efb6;
-    --warning: #ffce82;
-    --error: #ffadb6;
-    --error-bg: #412533;
-    --info: #90cdff;
-    --progress-track: #35475f;
-    --progress-fill: var(--primary);
-    --chart: var(--secondary);
-    --rare: #8dd5ff;
-    --super-rare: #deb0ff;
+﻿:root {
     --shadow: 0 12px 36px #0002;
     --radius: 16px;
     --control: 44px;
@@ -105,7 +78,7 @@ button:disabled { opacity: .65; cursor: default; }
 .dashboard {
     display: grid;
     gap: 16px;
-    background: linear-gradient(110deg, color-mix(in srgb, var(--ink) 45%, var(--surface)), var(--surface) 65%);
+    background: linear-gradient(110deg, color-mix(in srgb, var(--ink) var(--tint), var(--surface)), var(--surface) 65%);
 }
 .identity { display: grid; grid-template-columns: auto 1fr; gap: 14px; align-items: center; }
 .identity img { width: clamp(62px, 9vw, 88px); height: auto; max-height: 114px; object-fit: contain; border-radius: 5px; }

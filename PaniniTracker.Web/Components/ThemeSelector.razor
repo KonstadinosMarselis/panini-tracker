@@ -1,0 +1,45 @@
+﻿@using PaniniTracker.Web.Services
+@inject ThemeService Theme
+@inject IJSRuntime JS
+
+<div class="theme-control">
+    <button class="palette" type="button" aria-label="Επιλογή θέματος" title="Εμφάνιση"
+            aria-haspopup="dialog" @onclick="Open">
+        <TrackerIcon Name="palette" />
+    </button>
+    <dialog closedby="any" @ref="Panel" aria-labelledby="theme-title" class="theme-panel">
+        <form method="dialog">
+            <h2 id="theme-title">Θέμα εμφάνισης</h2>
+            <button type="submit" aria-label="Κλείσιμο"><TrackerIcon Name="clear" /></button>
+        </form>
+        <div class="theme-options">
+            @foreach (var id in ThemeService.Options)
+            {
+                var selected = Theme.Current == id;
+                <button type="button" class="theme-choice" data-id="@id"
+                        aria-pressed="@(selected ? "true" : "false")" @onclick="() => Theme.SelectAsync(id)">
+                    <span class="theme-sample" data-theme="@id" aria-hidden="true">
+                        <i></i><i></i><i></i><i></i>
+                    </span>
+                    @(char.ToUpperInvariant(id[0]) + id[1..])
+                    @if (selected)
+                    {
+                        <TrackerIcon Name="owned" />
+                    }
+                </button>
+            }
+        </div>
+        <button type="button" class="theme-reset" disabled="@(Theme.Current == ThemeService.Default && Theme.Saved)"
+                @onclick="() => Theme.SelectAsync(ThemeService.Default)">Επαναφορά σε Midnight</button>
+        @if (!Theme.Saved)
+        {
+            <p role="status">Η επιλογή ισχύει προσωρινά. Ο browser δεν επέτρεψε την αποθήκευση.</p>
+        }
+    </dialog>
+</div>
+
+@code {
+    private ElementReference Panel;
+    protected override Task OnInitializedAsync() => Theme.InitializeAsync();
+    private async Task Open() => await JS.InvokeVoidAsync("paniniTheme.open", Panel);
+}

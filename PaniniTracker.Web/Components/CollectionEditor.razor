@@ -23,7 +23,8 @@
 
     @if (Message.Length > 0)
     {
-        <div class="message" role="status">@Message
+        <div class="message @Notice" role="status">
+            <span><strong>@NoticeLabel</strong> @Message</span>
             <button aria-label="Κλείσιμο μηνύματος" @onclick="Dismiss"><TrackerIcon Name="clear" /></button>
         </div>
     }
@@ -163,6 +164,14 @@
     private string SortMode = "Σελίδα";
     private string ActiveTab = "missing";
     private string Message = "";
+    private string Notice = "info";
+    private string NoticeLabel => Notice switch
+    {
+        "error" => "Σφάλμα",
+        "warning" => "Προσοχή",
+        "success" => "Επιτυχία",
+        _ => "Ενημέρωση"
+    };
     private string ExportText = "";
 
     private CollectionSummary Summary = new();
@@ -186,6 +195,7 @@
         }
         catch (Exception ex) when (ex is InvalidDataException or JSException)
         {
+            Notice = "error";
             Message = ErrorMessage(ex) + " Η επεξεργασία έχει αποκλειστεί. Ελέγξτε την τοπική αποθήκευση και ανανεώστε τη σελίδα.";
         }
     }
@@ -209,12 +219,14 @@
         try { Collection.ImportAlbumList(text); }
         catch (InvalidDataException ex)
         {
+            Notice = "error";
             Message = ex.Message;
             return;
         }
 
         if (!await SaveAsync()) return;
 
+        Notice = "success";
         Message = $"Έγινε εισαγωγή λίστας άλμπουμ. Συνολικοί κωδικοί: {Collection.AllStickers.Count}";
 
         Refresh();
@@ -232,12 +244,14 @@
         try { result = Collection.AddOwnedCodes(text); }
         catch (InvalidDataException ex)
         {
+            Notice = "error";
             Message = ex.Message;
             return;
         }
 
         if (!await SaveAsync()) return;
 
+        Notice = result.Unknown > 0 ? "warning" : result.Added + result.Duplicates > 0 ? "success" : "info";
         Message =
             $"Ομαδική εισαγωγή από αρχείο: " +
             $"Νέα αυτοκόλλητα: {result.Added} | " +
@@ -252,12 +266,14 @@
         try { result = Collection.AddOwnedCodes(InputText); }
         catch (InvalidDataException ex)
         {
+            Notice = "error";
             Message = ex.Message;
             return;
         }
 
         if (!await SaveAsync()) return;
 
+        Notice = result.Unknown > 0 ? "warning" : result.Added + result.Duplicates > 0 ? "success" : "info";
         Message =
             $"Νέα αυτοκόλλητα: {result.Added} | " +
             $"Ήδη υπήρχαν: {result.Duplicates} | " +
@@ -272,12 +288,14 @@
         try { removed = Collection.RemoveOwnedCodes(InputText); }
         catch (InvalidDataException ex)
         {
+            Notice = "error";
             Message = ex.Message;
             return;
         }
 
         if (!await SaveAsync()) return;
 
+        Notice = removed > 0 ? "success" : "info";
         Message = $"Αφαιρέθηκαν {removed} αυτοκόλλητα.";
 
         Refresh();
@@ -289,6 +307,7 @@
 
         if (!await SaveAsync()) return;
 
+        Notice = "success";
         Message = $"Αφαιρέθηκε το {code} από τη συλλογή.";
 
         Refresh();
@@ -349,6 +368,7 @@
             ExportText,
             "text/plain");
 
+        Notice = "success";
         Message = "Η λίστα ελλείψεων αποθηκεύτηκε.";
     }
 
@@ -361,6 +381,7 @@
         }
         catch (Exception ex) when (ex is InvalidDataException or JSException)
         {
+            Notice = "error";
             Message = ErrorMessage(ex);
             Ready = Storage.TryRestoreSnapshot(Album, out var previous);
             Collection.LoadData(previous);
@@ -445,6 +466,7 @@
             json,
             "application/json");
 
+        Notice = "success";
         Message = "Το backup δημιουργήθηκε.";
     }
     private async Task ImportBackupFile(InputFileChangeEventArgs e)
@@ -458,16 +480,19 @@
                     $"Να αντικατασταθεί η υπάρχουσα συλλογή {Album.Name} με το backup;").AsTask());
             if (data is null)
             {
+                Notice = "info";
                 Message = "Η εισαγωγή ακυρώθηκε.";
                 return;
             }
 
             Collection.LoadData(data);
             Refresh();
+            Notice = "success";
             Message = "Η συλλογή εισήχθη επιτυχώς.";
         }
         catch (Exception ex) when (ex is InvalidDataException or JSException or IOException)
         {
+            Notice = "error";
             Message = ErrorMessage(ex);
         }
     }
@@ -485,12 +510,14 @@
         try { Collection.ImportDuplicates(text); }
         catch (InvalidDataException ex)
         {
+            Notice = "error";
             Message = ex.Message;
             return;
         }
 
         if (!await SaveAsync()) return;
 
+        Notice = "success";
         Message = $"Έγινε εισαγωγή διπλών. Σύνολο διπλών: {Collection.GetTotalDuplicates()}";
 
         Refresh();
