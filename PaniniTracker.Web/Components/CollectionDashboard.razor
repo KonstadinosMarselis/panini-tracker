@@ -1,0 +1,58 @@
+﻿@using PaniniTracker.Core.Models
+
+<header class="dashboard panel @Album.CoverTheme">
+    <div class="identity">
+        @if (Album.CoverPath is not null)
+        {
+            <img src="@Album.CoverPath" alt="" />
+        }
+        <div>
+            <small>@Album.Sport · @Album.Season</small>
+            <h1>@Album.Name</h1>
+            <div class="progress-label">
+                <span>@(Album.HasExtras ? "Βασική συλλογή" : "Πρόοδος συλλογής")</span>
+                <b>@Percentage(Summary)%</b>
+            </div>
+            <progress aria-label="Ολοκλήρωση άλμπουμ" value="@Summary.Owned" max="@Math.Max(1, Summary.Total)"></progress>
+        </div>
+    </div>
+    <dl class="metrics">
+        @foreach (var metric in Metrics)
+        {
+            <div class="@metric.Icon">
+                <dt><TrackerIcon Name="@metric.Icon" />@metric.Label</dt>
+                <dd>@metric.Value</dd>
+            </div>
+        }
+    </dl>
+    @if (Album.HasExtras && Extras != null && Rare != null && SuperRare != null)
+    {
+        <div class="editions">
+            <div class="extra-progress">
+                <b>Extra Stickers</b> <span>@Extras.Owned / @Extras.Total</span>
+                <progress aria-label="Ολοκλήρωση Extra" value="@Extras.Owned" max="@Math.Max(1, Extras.Total)"></progress>
+                <b>@Percentage(Extras)%</b>
+            </div>
+            <span class="rarity">Rare <b>@Rare.Owned / @Rare.Total</b></span>
+            <span class="rarity super">Super-Rare <b>@SuperRare.Owned / @SuperRare.Total</b></span>
+        </div>
+    }
+</header>
+
+@code {
+    [Parameter, EditorRequired] public AlbumDefinition Album { get; set; } = default!;
+    [Parameter, EditorRequired] public CollectionSummary Summary { get; set; } = default!;
+    [Parameter] public int Duplicates { get; set; }
+    [Parameter] public CollectionSummary? Extras { get; set; }
+    [Parameter] public CollectionSummary? Rare { get; set; }
+    [Parameter] public CollectionSummary? SuperRare { get; set; }
+
+    private static string Percentage(CollectionSummary summary) =>
+        summary.CompletionPercentage.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture).Replace('.', ',');
+
+    private (string Icon, string Label, int Value)[] Metrics =>
+    [
+        ("total", "Σύνολο", Summary.Total), ("owned", "Αποκτημένα", Summary.Owned),
+        ("missing", "Ελλείψεις", Summary.Missing), ("duplicates", "Διπλά", Duplicates)
+    ];
+}

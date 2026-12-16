@@ -1,0 +1,23 @@
+﻿<nav class="tabs" aria-label="Ενότητες συλλογής">
+    @foreach (var item in Items)
+    {
+        <button aria-pressed="@(Active == item.Key ? "true" : "false")"
+                title="@item.Title" aria-label="@item.Title" @onclick="() => Selected.InvokeAsync(item.Key)">
+            <TrackerIcon Name="@item.Key" /><span>@item.Text</span>
+        </button>
+    }
+</nav>
+
+@code {
+    [Parameter] public string Active { get; set; } = "";
+    [Parameter] public EventCallback<string> Selected { get; set; }
+
+    private static readonly (string Key, string Text, string Title)[] Items =
+    [
+        ("missing", "Ελλείψεις", "Ελλείψεις"),
+        ("owned", "Συλλογή", "Συλλογή"),
+        ("duplicates", "Διπλά", "Διπλά"),
+        ("stats", "Στατιστικά", "Στατιστικά"),
+        ("manage", "Διαχείριση", "Ρυθμίσεις και διαχείριση")
+    ];
+}

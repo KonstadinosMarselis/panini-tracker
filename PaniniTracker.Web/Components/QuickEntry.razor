@@ -1,0 +1,21 @@
+﻿<section class="panel quick">
+    <label for="quick-codes"><TrackerIcon Name="bolt" />Γρήγορη καταχώριση</label>
+    <textarea id="quick-codes" rows="1" @bind:get="Value" @bind:set="SetValue" placeholder="@Example"></textarea>
+    <div class="actions">
+        <button class="primary" @onclick="OnAdd">Προσθήκη</button>
+        <button class="danger" @onclick="OnRemove">Αφαίρεση</button>
+        <button class="clear" title="Καθαρισμός πεδίου" aria-label="Καθαρισμός πεδίου" @onclick="OnClear">
+            <TrackerIcon Name="clear" />
+        </button>
+    </div>
+</section>
+
+@code {
+    private Task SetValue(string value) => ValueChanged.InvokeAsync(value);
+    [Parameter] public string Example { get; set; } = "";
+    [Parameter] public string Value { get; set; } = "";
+    [Parameter] public EventCallback<string> ValueChanged { get; set; }
+    [Parameter] public EventCallback OnAdd { get; set; }
+    [Parameter] public EventCallback OnRemove { get; set; }
+    [Parameter] public EventCallback OnClear { get; set; }
+}

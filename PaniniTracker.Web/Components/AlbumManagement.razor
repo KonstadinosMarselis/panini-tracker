@@ -1,0 +1,41 @@
+﻿<section aria-label="Ρυθμίσεις και διαχείριση">
+    <div class="heading">
+        <h2>Ρυθμίσεις και διαχείριση</h2>
+        <button class="primary" @onclick="ExportBackup"><TrackerIcon Name="download" />Αντίγραφο JSON</button>
+    </div>
+    <p>Η συλλογή αποθηκεύεται σε αυτόν τον browser. Κράτησε αντίγραφο πριν αλλάξεις συσκευή ή διαγράψεις δεδομένα.</p>
+    <div class="file-grid">
+        <div class="file-item">
+            <label for="ImportBackupFile">Εισαγωγή αντιγράφου JSON</label>
+            <InputFile id="ImportBackupFile" OnChange="ImportBackupFile" />
+            <small>Επαναφορά της συλλογής μετά από επιβεβαίωση.</small>
+        </div>
+        <div class="file-item">
+            <label for="ImportOwnedFile">Εισαγωγή αυτοκόλλητων</label>
+            <InputFile id="ImportOwnedFile" OnChange="ImportOwnedFile" />
+            <small>TXT / CSV · @Album.InputExample</small>
+        </div>
+        <div class="file-item">
+            <label for="ImportDuplicatesFile">Εισαγωγή διπλών</label>
+            <InputFile id="ImportDuplicatesFile" OnChange="ImportDuplicatesFile" />
+            <small>TXT / CSV · @Album.DuplicateExample</small>
+        </div>
+        <div class="file-item">
+            <label for="ImportAlbumFile">Εισαγωγή λίστας άλμπουμ</label>
+            <InputFile id="ImportAlbumFile" OnChange="ImportAlbumFile" />
+            <small>TXT / CSV · @Album.ListExample</small>
+        </div>
+    </div>
+    <button class="ignored-link" @onclick="ShowIgnored">Μη αναγνωρισμένοι κωδικοί (@IgnoredCount) →</button>
+</section>
+
+@code {
+    [Parameter, EditorRequired] public PaniniTracker.Core.Models.AlbumDefinition Album { get; set; } = default!;
+    [Parameter] public int IgnoredCount { get; set; }
+    [Parameter] public EventCallback ShowIgnored { get; set; }
+    [Parameter] public EventCallback ExportBackup { get; set; }
+    [Parameter] public EventCallback<InputFileChangeEventArgs> ImportBackupFile { get; set; }
+    [Parameter] public EventCallback<InputFileChangeEventArgs> ImportOwnedFile { get; set; }
+    [Parameter] public EventCallback<InputFileChangeEventArgs> ImportDuplicatesFile { get; set; }
+    [Parameter] public EventCallback<InputFileChangeEventArgs> ImportAlbumFile { get; set; }
+}

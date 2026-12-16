@@ -1,11 +1,11 @@
 ﻿@using PaniniTracker.Core.Models
 
 <div class="table-wrap">
-    <table>
+    <table class="stickers">
         <thead>
             <tr>
-                <th>Page</th>
-                <th>Code</th>
+                <th>Σελίδα</th>
+                <th>Κωδικός</th>
                 <th>Σύνολο διπλών</th>
             </tr>
         </thead>
@@ -22,8 +22,8 @@
                 @foreach (var row in Rows)
                 {
                     <tr>
-                        <td>@row.Page</td>
-                        <td>@row.Code</td>
+                        <td>@(row.Page?.ToString() ?? "—")</td>
+                        <td><b class="code">@row.Code</b></td>
                         <td>@row.Count</td>
                     </tr>
                 }

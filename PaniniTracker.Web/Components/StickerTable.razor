@@ -1,16 +1,12 @@
 ﻿@using PaniniTracker.Core.Models
 
 <div class="table-wrap">
-    <table>
+    <table class="stickers">
         <thead>
             <tr>
-                <th class="sortable" @onclick="TogglePageSort">
-                    Page @PageIndicator
-                </th>
+                <th><button class="sortable" @onclick="TogglePageSort">Σελίδα @PageIndicator</button></th>
 
-                <th class="sortable" @onclick="ToggleCodeSort">
-                    Code @CodeIndicator
-                </th>
+                <th><button class="sortable" @onclick="ToggleCodeSort">Κωδικός @CodeIndicator</button></th>
 
                 @if (CanRemove)
                 {
@@ -31,14 +27,14 @@
                 @foreach (var row in SortedRows)
                 {
                     <tr>
-                        <td>@row.Page</td>
+                        <td>@(row.Page?.ToString() ?? "—")</td>
 
-                        <td>@row.Code</td>
+                        <td><b class="code">@row.Code</b></td>
 
                         @if (CanRemove)
                         {
                             <td class="right">
-                                <button class="danger small"
+                                <button class="danger small" aria-label="@("Αφαίρεση " + row.Code)"
                                         @onclick="() => OnRemove.InvokeAsync(row.Code)">
                                     Αφαίρεση
                                 </button>

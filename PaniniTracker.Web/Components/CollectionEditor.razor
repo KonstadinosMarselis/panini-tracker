@@ -8,224 +8,143 @@
 
 <PageTitle>@Album.Name · Panini Tracker</PageTitle>
 
-<div class="app-shell">
-    <header class="hero">
-        <div>
-            <h1>@Album.Name</h1>
-            <p>Διαχείριση συλλογής, ελλείψεων, σελίδων και στατιστικών</p>
-        </div>
-
-        <div class="hero-stat">
-            Συλλογή: @Summary.Owned / @Summary.Total
-        </div>
-    </header>
-
-    @if (!string.IsNullOrWhiteSpace(Message))
+<main class="app-shell">
+    @if (Ready)
     {
-        <div class="message">
-            @Message
+        <CollectionDashboard Album="Album" Summary="Summary" Duplicates="Collection.GetTotalDuplicates()"
+                             Extras="Extras" Rare="Rare" SuperRare="SuperRare" />
+        <QuickEntry @bind-Value="InputText" Example="@Album.InputExample"
+                    OnAdd="AddOwned" OnRemove="RemoveOwned" OnClear="ClearInput" />
+    }
+    else
+    {
+        <h1>@Album.Name</h1>
+    }
+
+    @if (Message.Length > 0)
+    {
+        <div class="message" role="status">@Message
+            <button aria-label="Κλείσιμο μηνύματος" @onclick="Dismiss"><TrackerIcon Name="clear" /></button>
         </div>
     }
 
     @if (Ready)
     {
-    <section class="cards">
-        <div class="card">
-            <span>Σύνολο άλμπουμ</span>
-            <strong>@Summary.Total</strong>
-        </div>
-
-        <div class="card">
-            <span>Συλλογή</span>
-            <strong>@Summary.Owned</strong>
-        </div>
-
-        <div class="card">
-            <span>Ελλείποντα</span>
-            <strong>@Summary.Missing</strong>
-        </div>
-
-        <div class="card">
-            <span>Ολοκλήρωση</span>
-            <strong>@Summary.CompletionPercentage.ToString("F1")%</strong>
-        </div>
-    </section>
-
-    <section class="panel">
-        <label>Εισαγωγή κωδικών</label>
-
-        <textarea @bind="InputText"
-                  placeholder="@Album.InputExample"></textarea>
-
-        <div class="actions">
-            <button @onclick="AddOwned">Καταχώριση αυτοκόλλητων</button>
-            <button class="danger" @onclick="RemoveOwned">Αφαίρεση αυτοκόλλητων</button>
-            <button class="secondary" @onclick="ClearInput">Καθαρισμός</button>
-        </div>
-    </section>
-
-    <section class="panel">
-        <label>Εισαγωγή λίστας άλμπουμ (.txt / .csv)</label>
-
-        <InputFile OnChange="ImportAlbumFile" />
-
-        <small>
-            Μορφή: @Album.ListExample
-        </small>
-    </section>
-
-    <section class="panel">
-        <label>Ομαδική εισαγωγή αυτοκόλλητων από αρχείο (.txt / .csv)</label>
-
-        <InputFile OnChange="ImportOwnedFile" />
-
-        <small>
-            Μορφή: @Album.InputExample
-        </small>
-    </section>
-
-    <section class="panel">
-        <label>Εισαγωγή διπλών από αρχείο (.txt / .csv)</label>
-
-        <InputFile OnChange="ImportDuplicatesFile" />
-
-        <small>
-            Μορφή: @Album.DuplicateExample
-        </small>
-    </section>
-
-    <section class="filters">
-        <input value="@SearchText"
-               @oninput="SearchChanged"
-               placeholder="Αναζήτηση κωδικού..." />
-
-        <select value="@SelectedGroup"
-                @onchange="GroupChanged">
-            @foreach (var group in Groups)
+        <section class="workspace panel">
+            <CollectionNav Active="@MainTab" Selected="Navigate" />
+            @if (ActiveTab == "manage")
             {
-                <option value="@group">@group</option>
+                <AlbumManagement Album="Album" IgnoredCount="Collection.IgnoredCodes.Count"
+                    ShowIgnored='() => Navigate("ignored")' ExportBackup="ExportBackup"
+                    ImportBackupFile="ImportBackupFile" ImportOwnedFile="ImportOwnedFile"
+                    ImportDuplicatesFile="ImportDuplicatesFile" ImportAlbumFile="ImportAlbumFile" />
             }
-        </select>
-
-        @if (Album.HasExtras)
-        {
-            <select aria-label="Κατηγορία" value="@Category" @onchange="CategoryChanged">
-                <option value="">Όλες οι κατηγορίες</option>
-                @foreach (var label in Categories)
+            else if (ActiveTab == "stats")
+            {
+                @if (Album.HasExtras)
                 {
-                    <option value="@label">@(label == StickerEdition.Standard ? "Toon Stars Standard" : label)</option>
+                    <section class="panel">
+                        <h2>Πρόοδος συλλογής</h2>
+                        <StatsTable Rows="EditionStats" Label="Συλλογή" />
+                    </section>
                 }
-            </select>
-        }
+                <section class="stats-grid">
+                    <div class="panel">
+                        <h2>Ποσοστό ολοκλήρωσης ανά ομάδα</h2>
+                        <StatsTable Rows="GroupStats" />
+                    </div>
 
-        <select value="@SortMode"
-                @onchange="SortChanged">
-            <option>Σελίδα</option>
-            <option>Ομάδα / Κωδικός</option>
-        </select>
-    </section>
+                    <div class="panel">
+                        <h2>Top 5 κοντά στην ολοκλήρωση</h2>
+                        <StatsTable Rows="Top5Stats" />
+                    </div>
+                </section>
+            }
+            else
+            {
+                <div class="heading">
+                    @if (MainTab == "missing")
+                    {
+                        @if (Album.HasExtras)
+                        {
+                            <div class="switcher">
+                                <button aria-pressed="@(ActiveTab == "missing" ? "true" : "false")" @onclick="() => ShowMissing(false)">Βασικά (@MissingRows.Count)</button>
+                                <button aria-pressed="@(ActiveTab == "extras" ? "true" : "false")" @onclick="() => ShowMissing(true)">Extra (@ExtraRows.Count)</button>
+                            </div>
+                        }
+                        else
+                        {
+                            <h2>Ελλείψεις (@MissingRows.Count)</h2>
+                        }
+                        <button class="export" @onclick="ExportMissing" aria-label="Εξαγωγή ελλείψεων"><TrackerIcon Name="download" />Εξαγωγή</button>
+                    }
+                    else if (ActiveTab == "ignored")
+                    {
+                        <button @onclick='() => Navigate("manage")'><TrackerIcon Name="back" />Διαχείριση</button>
+                        <h2>Μη αναγνωρισμένοι (@IgnoredRows.Count)</h2>
+                    }
+                    else if (ActiveTab == "duplicates")
+                    {
+                        <h2>Διπλά (@DuplicateRows.Sum(row => row.Count))</h2>
+                    }
+                    else
+                    {
+                        <h2>Συλλογή (@OwnedRows.Count)</h2>
+                    }
+                </div>
+                <section class="filters @(FiltersVisible ? "expanded" : "")">
+                    <div class="search"><TrackerIcon Name="search" />
+                        <input type="search" aria-label="Αναζήτηση κωδικού" value="@SearchText"
+                           @oninput="SearchChanged"
+                           placeholder="Αναζήτηση κωδικού…" />
+                    </div>
 
-    <section class="tabs">
-        <button class="@TabClass("missing")" @onclick='() => ShowMissing(false)'>
-            @(Album.HasExtras ? "Βασικές ελλείψεις" : "Υπόλοιπο Συλλογής") (@MissingRows.Count)
-        </button>
+                    <button class="filter-toggle" aria-expanded="@(FiltersVisible ? "true" : "false")"
+                            @onclick="() => FiltersVisible = !FiltersVisible">
+                        <TrackerIcon Name="manage" />Φίλτρα@(FiltersActive ? " •" : "")
+                    </button>
+                    <select aria-label="Ομάδα" value="@SelectedGroup"
+                            @onchange="GroupChanged">
+                        @foreach (var group in Groups)
+                        {
+                            <option value="@group">@(group == "ΟΛΑ" ? "Όλες οι ομάδες" : group)</option>
+                        }
+                    </select>
 
-        @if (Album.HasExtras)
-        {
-            <button class="@TabClass("extras")" @onclick="() => ShowMissing(true)">
-                Ελλείψεις Extra (@ExtraRows.Count)
-            </button>
-        }
+                    @if (Album.HasExtras)
+                    {
+                        <select aria-label="Κατηγορία" value="@Category" @onchange="CategoryChanged">
+                            <option value="">Όλες οι κατηγορίες</option>
+                            @foreach (var label in Categories)
+                            {
+                                <option value="@label">@(label == StickerEdition.Standard ? "Toon Stars Standard" : label)</option>
+                            }
+                        </select>
+                    }
 
-        <button class="@TabClass("owned")" @onclick='() => ActiveTab = "owned"'>
-            Συλλογή (@OwnedRows.Count)
-        </button>
-
-        <button class="@TabClass("ignored")" @onclick='() => ActiveTab = "ignored"'>
-            Μη αναγνωρισμένοι (@IgnoredRows.Count)
-        </button>
-
-        <button class="@TabClass("stats")" @onclick='() => ActiveTab = "stats"'>
-            Στατιστικά
-        </button>
-
-        <button class="@TabClass("duplicates")" @onclick='() => ActiveTab = "duplicates"'>
-            Διπλά (@Collection.GetTotalDuplicates())
-        </button>
-    </section>
-
-    @if (ActiveTab == "missing")
-    {
-        <StickerTable Rows="MissingRows" SortMode="@(Album.HasExtras ? SortMode : null)" />
-    }
-    else if (ActiveTab == "extras")
-    {
-        <StickerTable Rows="ExtraRows" SortMode="@SortMode" />
-    }
-    else if (ActiveTab == "owned")
-    {
-        <StickerTable Rows="OwnedRows" SortMode="@(Album.HasExtras ? SortMode : null)" CanRemove="true" OnRemove="RemoveSingleOwned" />
-    }
-    else if (ActiveTab == "ignored")
-    {
-        <StickerTable Rows="IgnoredRows" SortMode="@(Album.HasExtras ? SortMode : null)" />
-    }
-    else if (ActiveTab == "stats")
-    {
-        @if (Album.HasExtras)
-        {
-            <section class="panel">
-                <h2>Πρόοδος συλλογής</h2>
-                <StatsTable Rows="EditionStats" Label="Συλλογή" />
-            </section>
-        }
-        <section class="stats-grid">
-            <div class="panel">
-                <h2>Ποσοστό ολοκλήρωσης ανά ομάδα</h2>
-                <StatsTable Rows="GroupStats" />
-            </div>
-
-            <div class="panel">
-                <h2>Top 5 κοντά στην ολοκλήρωση</h2>
-                <StatsTable Rows="Top5Stats" />
-            </div>
+                    <select aria-label="Ταξινόμηση" value="@SortMode"
+                            @onchange="SortChanged">
+                        <option value="Σελίδα">Ανά σελίδα</option>
+                        <option value="Ομάδα / Κωδικός">Ανά κωδικό</option>
+                    </select>
+                </section>
+                @if (ActiveTab == "duplicates")
+                {
+                    <DuplicateTable Rows="DuplicateRows" />
+                }
+                else
+                {
+                    <StickerTable @key="ActiveTab" Rows="VisibleRows" SortMode="@SortMode"
+                                  CanRemove="@(ActiveTab == "owned")" OnRemove="RemoveSingleOwned" />
+                }
+                @if (MainTab == "missing" && ExportText.Length > 0)
+                {
+                    <textarea aria-label="Εξαγόμενη λίστα" readonly class="export-box">@ExportText</textarea>
+                }
+            }
         </section>
     }
-    else if (ActiveTab == "duplicates")
-    {
-        <DuplicateTable Rows="DuplicateRows" />
-    }
-
-    <section class="panel">
-
-        <div class="actions">
-
-            <button class="warning" @onclick="ExportMissing">
-                @(ActiveTab == "extras" ? "Εξαγωγή ελλείψεων Extra" : Album.HasExtras ? "Εξαγωγή βασικών ελλείψεων" : "Εξαγωγή λίστας ελλείψεων")
-            </button>
-
-            <button class="secondary" @onclick="ExportBackup">
-                Εξαγωγή συλλογής JSON
-            </button>
-
-        </div>
-
-        <div style="margin-top:12px">
-
-            <label>Εισαγωγή συλλογής JSON</label>
-
-            <InputFile OnChange="ImportBackupFile" />
-
-        </div>
-
-        @if (!string.IsNullOrWhiteSpace(ExportText))
-        {
-            <textarea readonly class="export-box">@ExportText</textarea>
-        }
-
-    </section>
-    }
-</div>
+</main>
 
 @code {
     [Parameter, EditorRequired] public AlbumDefinition Album { get; set; } = default!;
@@ -233,6 +152,8 @@
     private bool Ready;
 
     private string InputText = "";
+    private bool FiltersVisible;
+    private bool FiltersActive => SelectedGroup != "ΟΛΑ" || Category.Length > 0 || SortMode != "Σελίδα";
     private string SearchText = "";
     private string Category = "";
     private List<string> Categories = new();
@@ -456,6 +377,7 @@
 
     private void Refresh()
     {
+        ExportText = "";
         Summary = Collection.GetSummary();
 
         Groups = Collection.GetGroups();
@@ -469,13 +391,16 @@
             if (!Categories.Contains(Category)) Category = "";
             ExtraRows = Collection.GetMissingRows(SearchText, "ΟΛΑ", SortMode,
                 StickerEdition.IsExtra(Category) ? Category : null, extras: true);
+            Extras = Collection.GetExtraSummary();
+            Rare = Collection.GetCategorySummary(StickerEdition.Rare);
+            SuperRare = Collection.GetCategorySummary(StickerEdition.SuperRare);
             EditionStats =
             [
                 Stat("Βασική συλλογή", Summary),
                 Stat("Toon Stars Standard", Collection.GetCategorySummary(StickerEdition.Standard)),
-                Stat("Rare", Collection.GetCategorySummary(StickerEdition.Rare)),
-                Stat("Super-Rare", Collection.GetCategorySummary(StickerEdition.SuperRare)),
-                Stat("Extra Stickers", Collection.GetExtraSummary()),
+                Stat("Rare", Rare),
+                Stat("Super-Rare", SuperRare),
+                Stat("Extra Stickers", Extras),
                 Stat("Συνολική συλλεκτική πρόοδος", Collection.GetCollectorSummary())
             ];
         }
@@ -489,10 +414,27 @@
         Top5Stats = Collection.GetTop5ClosestGroups();
     }
 
-    private string TabClass(string tab)
+    private CollectionSummary? Extras, Rare, SuperRare;
+
+    private string MainTab => ActiveTab switch
     {
-        return ActiveTab == tab ? "active" : "";
+        "extras" => "missing", "ignored" => "manage", _ => ActiveTab
+    };
+
+    private List<StickerRow> VisibleRows => ActiveTab switch
+    {
+        "extras" => ExtraRows, "owned" => OwnedRows, "ignored" => IgnoredRows, _ => MissingRows
+    };
+
+    private void Dismiss() => Message = "";
+
+    private void Navigate(string tab)
+    {
+        ExportText = "";
+        if (tab == "missing") ShowMissing(Album.HasExtras && (ActiveTab == "extras" || StickerEdition.IsExtra(Category)));
+        else ActiveTab = tab;
     }
+
     private async Task ExportBackup()
     {
         var json = AlbumStorageService.ExportBackup(Album, Collection.GetSaveData());

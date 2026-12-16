@@ -2,11 +2,10 @@
 @page "/album/{AlbumId}"
 @using PaniniTracker.Web.Services
 @inject AlbumCatalogService Catalog
-
-<div class="album-nav">
-    <a href="./">← Οι συλλογές μου</a>
-</div>
-
+<nav class="album-nav" aria-label="Επιστροφή">
+    <a href="./"><TrackerIcon Name="back" />Οι συλλογές μου</a>
+    <span class="brand"><span class="album-mark" aria-hidden="true"></span>Panini Tracker</span>
+</nav>
 @if (Catalog.Find(AlbumId) is { IsAvailable: true } album)
 {
     <CollectionEditor @key="album.Id" Album="album" />
@@ -19,7 +18,6 @@ else
         <p>@(Catalog.Find(AlbumId) == null ? "Ελέγξτε τη διεύθυνση ή επιλέξτε μια συλλογή." : "Σύντομα διαθέσιμο")</p>
     </div>
 }
-
 @code {
     [Parameter] public string? AlbumId { get; set; }
     public override Task SetParametersAsync(ParameterView parameters)
