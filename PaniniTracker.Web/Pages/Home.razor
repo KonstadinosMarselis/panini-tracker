@@ -15,7 +15,7 @@
         @foreach (var album in Catalog.Albums)
         {
             <article class="album-tile" @key="album.Id">
-                <div class="cover-stage @(album.IsAvailable ? "field" : "court")">
+                <div class="cover-stage @album.CoverTheme">
                     @if (album.CoverPath is not null)
                     {
                         <img src="@album.CoverPath" alt="" />

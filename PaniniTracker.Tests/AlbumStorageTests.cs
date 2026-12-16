@@ -244,24 +244,26 @@ public class AlbumStorageTests
     }
 
     [Fact]
-    public void CatalogProvidesOnlyOnePlayableAlbumAndNoEuroLeagueList()
+    public void CatalogProvidesBothPlayableAlbums()
     {
         var catalog = new AlbumCatalogService(Open());
         Assert.Equal(2, catalog.Albums.Select(a => a.Id).Distinct().Count());
-        Assert.Same(Fifa, Assert.Single(catalog.Albums, a => a.IsAvailable));
+        Assert.Same(Fifa, catalog.Find(Fifa.Id));
+        Assert.All(catalog.Albums, a => Assert.True(a.IsAvailable));
         Assert.NotNull(Fifa.ListResource);
-        var upcoming = catalog.Find("euroleague-2026-2027")!;
-        Assert.False(upcoming.IsAvailable);
-        Assert.Null(upcoming.ListResource);
+        Assert.NotNull(catalog.Find("euroleague-2026-2027")!.ListResource);
         Assert.Null(catalog.Find(null));
     }
 
     [Theory]
     [InlineData("unknown")]
-    [InlineData("euroleague-2026-2027")]
+    [InlineData("unavailable")]
     public async Task UnavailableRoutesDoNotTouchStorage(string id)
     {
-        var catalog = new AlbumCatalogService(Open());
+        var catalog = new AlbumCatalogService(Open())
+        {
+            Albums = [Fifa, new AlbumDefinition("unavailable", "Test", IsAvailable: false)]
+        };
         await Assert.ThrowsAsync<InvalidDataException>(() => catalog.OpenAsync(id));
         await Assert.ThrowsAsync<InvalidDataException>(() => catalog.PreviewAsync(id));
         Assert.Empty(js.Items);
@@ -303,7 +305,7 @@ public class AlbumStorageTests
         var first = await catalog.OpenAsync(Fifa.Id);
         first.RemoveOwnedCode("X1");
         first.ImportDuplicates("X1");
-        await Assert.ThrowsAsync<InvalidDataException>(() => catalog.OpenAsync("euroleague-2026-2027"));
+        await Assert.ThrowsAsync<InvalidDataException>(() => catalog.OpenAsync("unknown"));
         var summary = await catalog.PreviewAsync(Fifa.Id);
         Assert.Equal((1, 1, 100d), (summary.Owned, summary.Total, summary.CompletionPercentage));
         var next = await catalog.OpenAsync(Fifa.Id);
@@ -347,6 +349,40 @@ public class AlbumStorageTests
         js.Fail = true;
         await Assert.ThrowsAsync<JSException>(() => catalog.OpenAsync(Fifa.Id));
         Assert.Empty(js.Items);
+    }
+
+    [Fact]
+    public async Task EuroLeagueSwitchRestoreAndCrossAlbumProtection()
+    {
+        var euro = AlbumDefinition.EuroLeague;
+        var storage = Open();
+        var catalog = new AlbumCatalogService(storage);
+        var c = await catalog.OpenAsync(euro.Id);
+        Assert.Equal(468, c.GetSummary().Total);
+        c.AddOwnedCodes("243 S243 SR243");
+        c.AddOwnedCodes("s243");
+        await storage.SaveAsync(euro, c.GetSaveData());
+        var backup = AlbumStorageService.ExportBackup(euro, c.GetSaveData());
+        Assert.Equal(backup, js.Items["panini_save_euroleague-2026-2027"]);
+        var fifa = await catalog.OpenAsync(Fifa.Id);
+        Assert.Empty(fifa.OwnedStickers);
+        fifa.AddOwnedCodes("ARG1");
+        await storage.SaveAsync(Fifa, fifa.GetSaveData());
+        var original = js.Items[Key];
+        await Assert.ThrowsAsync<InvalidDataException>(() => storage.ImportBackupAsync(Fifa, backup, NoPrompt));
+        await Assert.ThrowsAsync<InvalidDataException>(() => storage.ImportBackupAsync(euro, original, NoPrompt));
+        Assert.Equal(3, (await catalog.OpenAsync(euro.Id)).OwnedStickers.Count);
+        c.AddOwnedCodes("1-468");
+        await storage.SaveAsync(euro, c.GetSaveData());
+        Assert.Equal(100d, (await catalog.PreviewAsync(euro.Id)).CompletionPercentage);
+        await storage.ImportBackupAsync(euro, backup, () => Task.FromResult(true));
+        var restored = await new AlbumCatalogService(Open()).OpenAsync(euro.Id);
+        Assert.Equal(1, restored.GetSummary().Owned);
+        Assert.Equal(2, restored.GetExtraSummary().Owned);
+        Assert.Equal(1, restored.DuplicateStickers["S243"]);
+        Assert.Equal("Rare", restored.CategoryOf("S243"));
+        Assert.Equal(29, restored.StickerPages["243"]);
+        Assert.Equal(original, js.Items[Key]);
     }
 
     private sealed class MemoryJs : IJSRuntime

@@ -107,6 +107,17 @@
             }
         </select>
 
+        @if (Album.HasExtras)
+        {
+            <select aria-label="Κατηγορία" value="@Category" @onchange="CategoryChanged">
+                <option value="">Όλες οι κατηγορίες</option>
+                @foreach (var label in Categories)
+                {
+                    <option value="@label">@(label == StickerEdition.Standard ? "Toon Stars Standard" : label)</option>
+                }
+            </select>
+        }
+
         <select value="@SortMode"
                 @onchange="SortChanged">
             <option>Σελίδα</option>
@@ -115,9 +126,16 @@
     </section>
 
     <section class="tabs">
-        <button class="@TabClass("missing")" @onclick='() => ActiveTab = "missing"'>
-            Υπόλοιπο Συλλογής (@MissingRows.Count)
+        <button class="@TabClass("missing")" @onclick='() => ShowMissing(false)'>
+            @(Album.HasExtras ? "Βασικές ελλείψεις" : "Υπόλοιπο Συλλογής") (@MissingRows.Count)
         </button>
+
+        @if (Album.HasExtras)
+        {
+            <button class="@TabClass("extras")" @onclick="() => ShowMissing(true)">
+                Ελλείψεις Extra (@ExtraRows.Count)
+            </button>
+        }
 
         <button class="@TabClass("owned")" @onclick='() => ActiveTab = "owned"'>
             Συλλογή (@OwnedRows.Count)
@@ -138,18 +156,29 @@
 
     @if (ActiveTab == "missing")
     {
-        <StickerTable Rows="MissingRows" />
+        <StickerTable Rows="MissingRows" SortMode="@(Album.HasExtras ? SortMode : null)" />
+    }
+    else if (ActiveTab == "extras")
+    {
+        <StickerTable Rows="ExtraRows" SortMode="@SortMode" />
     }
     else if (ActiveTab == "owned")
     {
-        <StickerTable Rows="OwnedRows" CanRemove="true" OnRemove="RemoveSingleOwned" />
+        <StickerTable Rows="OwnedRows" SortMode="@(Album.HasExtras ? SortMode : null)" CanRemove="true" OnRemove="RemoveSingleOwned" />
     }
     else if (ActiveTab == "ignored")
     {
-        <StickerTable Rows="IgnoredRows" />
+        <StickerTable Rows="IgnoredRows" SortMode="@(Album.HasExtras ? SortMode : null)" />
     }
     else if (ActiveTab == "stats")
     {
+        @if (Album.HasExtras)
+        {
+            <section class="panel">
+                <h2>Πρόοδος συλλογής</h2>
+                <StatsTable Rows="EditionStats" Label="Συλλογή" />
+            </section>
+        }
         <section class="stats-grid">
             <div class="panel">
                 <h2>Ποσοστό ολοκλήρωσης ανά ομάδα</h2>
@@ -172,7 +201,7 @@
         <div class="actions">
 
             <button class="warning" @onclick="ExportMissing">
-                Εξαγωγή λίστας ελλείψεων
+                @(ActiveTab == "extras" ? "Εξαγωγή ελλείψεων Extra" : Album.HasExtras ? "Εξαγωγή βασικών ελλείψεων" : "Εξαγωγή λίστας ελλείψεων")
             </button>
 
             <button class="secondary" @onclick="ExportBackup">
@@ -205,6 +234,10 @@
 
     private string InputText = "";
     private string SearchText = "";
+    private string Category = "";
+    private List<string> Categories = new();
+    private List<StickerRow> ExtraRows = new();
+    private List<GroupStatsRow> EditionStats = new();
     private string SelectedGroup = "ΟΛΑ";
     private string SortMode = "Σελίδα";
     private string ActiveTab = "missing";
@@ -351,9 +384,32 @@
         Refresh();
     }
 
+    private void CategoryChanged(ChangeEventArgs e)
+    {
+        Category = e.Value?.ToString() ?? "";
+        if (ActiveTab is "extras" or "missing" && Category.Length > 0)
+            ActiveTab = StickerEdition.IsExtra(Category) ? "extras" : "missing";
+        if (Category.Length > 0) SelectedGroup = "ΟΛΑ";
+        Refresh();
+    }
+
+    private void ShowMissing(bool extras)
+    {
+        ActiveTab = extras ? "extras" : "missing";
+        if (!Album.HasExtras) return;
+        if (StickerEdition.IsExtra(Category) != extras) Category = "";
+        if (extras) SelectedGroup = "ΟΛΑ";
+        Refresh();
+    }
+
     private void GroupChanged(ChangeEventArgs e)
     {
         SelectedGroup = e.Value?.ToString() ?? "ΟΛΑ";
+        if (Album.HasExtras && SelectedGroup != "ΟΛΑ")
+        {
+            Category = "";
+            if (ActiveTab == "extras") ActiveTab = "missing";
+        }
         Refresh();
     }
 
@@ -364,11 +420,11 @@
     }
     private async Task ExportMissing()
     {
-        ExportText = Collection.ExportMissingText();
+        ExportText = Collection.ExportMissingText(ActiveTab == "extras");
 
         await JS.InvokeVoidAsync(
             "downloadFile",
-            "missing_stickers.txt",
+            ActiveTab == "extras" ? "missing_extras.txt" : "missing_stickers.txt",
             ExportText,
             "text/plain");
 
@@ -392,6 +448,12 @@
         }
     }
 
+    private static GroupStatsRow Stat(string label, CollectionSummary summary) => new()
+    {
+        Group = label, Total = summary.Total, Owned = summary.Owned,
+        Missing = summary.Missing, CompletionPercentage = summary.CompletionPercentage
+    };
+
     private void Refresh()
     {
         Summary = Collection.GetSummary();
@@ -401,10 +463,27 @@
         if (!Groups.Contains(SelectedGroup))
             SelectedGroup = "ΟΛΑ";
 
-        MissingRows = Collection.GetMissingRows(SearchText, SelectedGroup, SortMode);
-        OwnedRows = Collection.GetOwnedRows(SearchText, SelectedGroup, SortMode);
-        IgnoredRows = Collection.GetIgnoredRows(SearchText, SelectedGroup, SortMode);
-        DuplicateRows = Collection.GetDuplicateRows(SearchText, SelectedGroup, SortMode);
+        if (Album.HasExtras)
+        {
+            Categories = Collection.Metadata.Values.Select(m => m.Category).OfType<string>().Distinct().ToList();
+            if (!Categories.Contains(Category)) Category = "";
+            ExtraRows = Collection.GetMissingRows(SearchText, "ΟΛΑ", SortMode,
+                StickerEdition.IsExtra(Category) ? Category : null, extras: true);
+            EditionStats =
+            [
+                Stat("Βασική συλλογή", Summary),
+                Stat("Toon Stars Standard", Collection.GetCategorySummary(StickerEdition.Standard)),
+                Stat("Rare", Collection.GetCategorySummary(StickerEdition.Rare)),
+                Stat("Super-Rare", Collection.GetCategorySummary(StickerEdition.SuperRare)),
+                Stat("Extra Stickers", Collection.GetExtraSummary()),
+                Stat("Συνολική συλλεκτική πρόοδος", Collection.GetCollectorSummary())
+            ];
+        }
+        MissingRows = Collection.GetMissingRows(SearchText, SelectedGroup, SortMode,
+            StickerEdition.IsExtra(Category) ? null : Category);
+        OwnedRows = Collection.GetOwnedRows(SearchText, SelectedGroup, SortMode, Category);
+        IgnoredRows = Collection.GetIgnoredRows(SearchText, SelectedGroup, SortMode, Category);
+        DuplicateRows = Collection.GetDuplicateRows(SearchText, SelectedGroup, SortMode, Category);
 
         GroupStats = Collection.GetGroupStats();
         Top5Stats = Collection.GetTop5ClosestGroups();

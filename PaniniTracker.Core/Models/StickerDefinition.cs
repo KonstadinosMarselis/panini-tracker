@@ -11,7 +11,7 @@ namespace PaniniTracker.Core.Models
     public class StickerDefinition
     {
         public string Code { get; set; } = "";
-        public int Page { get; set; }
+        public int? Page { get; set; }
         public string? Group { get; init; }
         public string? Category { get; init; }
     }

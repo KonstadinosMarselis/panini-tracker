@@ -5,13 +5,8 @@ namespace PaniniTracker.Web.Services;
 
 public sealed class AlbumCatalogService(AlbumStorageService storage)
 {
-    public IReadOnlyList<AlbumDefinition> Albums { get; } = Array.AsReadOnly(new[]
-    {
-        AlbumDefinition.Fifa,
-        new AlbumDefinition("euroleague-2026-2027", "Panini EuroLeague 2026–2027",
-            Season: "2026–2027", Sport: "Μπάσκετ", CoverPath: "images/albums/euroleague-2026-2027.png",
-            IsAvailable: false)
-    });
+    public IReadOnlyList<AlbumDefinition> Albums { get; init; } =
+        Array.AsReadOnly(new[] { AlbumDefinition.Fifa, AlbumDefinition.EuroLeague });
 
     public AlbumDefinition? Find(string? id) => Albums.FirstOrDefault(a => a.Id == id);
 

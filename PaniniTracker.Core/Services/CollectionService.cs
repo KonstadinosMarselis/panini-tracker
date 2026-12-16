@@ -54,7 +54,7 @@ namespace PaniniTracker.Core.Services
             if (!OwnedStickers.IsSubsetOf(codes))
                 throw new InvalidDataException("Η νέα λίστα δεν περιλαμβάνει όλα τα αποκτημένα αυτοκόλλητα. Η συλλογή διατηρήθηκε.");
 
-            var pages = stickers.ToDictionary(s => s.Code, s => s.Page);
+            var pages = stickers.Where(s => s.Page.HasValue).ToDictionary(s => s.Code, s => s.Page!.Value);
             var labels = stickers.Where(s => s.Group != null || s.Category != null)
                 .ToDictionary(s => s.Code, s => new StickerMetadata(s.Group, s.Category));
             AllStickers = codes;
@@ -122,11 +122,11 @@ namespace PaniniTracker.Core.Services
         {
             return OwnedStickers.Remove(code.ToUpperInvariant().Trim());
         }
-        public List<DuplicateStickerRow> GetDuplicateRows(string search, string group, string sortMode)
+        public List<DuplicateStickerRow> GetDuplicateRows(string search, string group, string sortMode, string? category = null)
         {
             return DuplicateStickers
                 .Where(x => x.Value > 0)
-                .Where(x => MatchFilter(x.Key, search, group))
+                .Where(x => MatchFilter(x.Key, search, group, category))
                 .Select(x => new DuplicateStickerRow
                 {
                     Code = x.Key,
@@ -134,7 +134,7 @@ namespace PaniniTracker.Core.Services
                     Page = StickerPages.TryGetValue(x.Key, out var page) ? page : null
                 })
                 .OrderBy(x => sortMode == "Σελίδα" ? x.Page ?? int.MaxValue : 0)
-                .ThenBy(x => x.Code)
+                .ThenBy(x => album.HasExtras ? NaturalSortKey(x.Code) : x.Code)
                 .ToList();
         }
 
@@ -142,36 +142,61 @@ namespace PaniniTracker.Core.Services
         {
             return DuplicateStickers.Values.Sum();
         }
-        public List<StickerRow> GetMissingRows(string search, string group, string sortMode)
+        public List<StickerRow> GetMissingRows(string search, string group, string sortMode, string? category = null, bool extras = false)
         {
             return SortCodes(
-                    AllStickers
-                        .Except(OwnedStickers)
-                        .Where(code => MatchFilter(code, search, group)),
+                    MissingCodes(extras)
+                        .Where(code => MatchFilter(code, search, group, category)),
                     sortMode)
                 .Select(ToStickerRow)
                 .ToList();
         }
-        public List<StickerRow> GetOwnedRows(string search, string group, string sortMode)
+        public List<StickerRow> GetOwnedRows(string search, string group, string sortMode, string? category = null)
         {
             return SortCodes(
-                    OwnedStickers.Where(code => MatchFilter(code, search, group)),
+                    OwnedStickers.Where(code => MatchFilter(code, search, group, category)),
                     sortMode)
                 .Select(ToStickerRow)
                 .ToList();
         }
-        public List<StickerRow> GetIgnoredRows(string search, string group, string sortMode)
+        public List<StickerRow> GetIgnoredRows(string search, string group, string sortMode, string? category = null)
         {
             return SortCodes(
-                    IgnoredCodes.Where(code => MatchFilter(code, search, group)),
+                    IgnoredCodes.Where(code => MatchFilter(code, search, group, category)),
                     sortMode)
                 .Select(ToStickerRow)
                 .ToList();
         }
-        public CollectionSummary GetSummary()
+        public string? CategoryOf(string code) => metadata.GetValueOrDefault(code)?.Category;
+
+        private bool IsExtra(string code) => album.HasExtras && StickerEdition.IsExtra(CategoryOf(code));
+
+        private IEnumerable<string> MissingCodes(bool extras) =>
+            AllStickers.Where(code => IsExtra(code) == extras && !OwnedStickers.Contains(code));
+
+        public CollectionSummary GetSummary() => album.HasExtras
+            ? Summarize(AllStickers.Where(code => !IsExtra(code)))
+            : Summary(AllStickers.Count, OwnedStickers.Count);
+
+        public CollectionSummary GetCategorySummary(string category) =>
+            Summarize(AllStickers.Where(code => CategoryOf(code) == category));
+
+        public CollectionSummary GetExtraSummary() => Summarize(AllStickers.Where(IsExtra));
+        public CollectionSummary GetCollectorSummary() => Summarize(AllStickers);
+
+        private CollectionSummary Summarize(IEnumerable<string> codes)
         {
-            int total = AllStickers.Count;
-            int owned = OwnedStickers.Count;
+            int total = 0, owned = 0;
+            foreach (var code in codes)
+            {
+                total++;
+                if (OwnedStickers.Contains(code)) owned++;
+            }
+            return Summary(total, owned);
+        }
+
+        private static CollectionSummary Summary(int total, int owned)
+        {
             int missing = total - owned;
 
             return new CollectionSummary
@@ -232,9 +257,9 @@ namespace PaniniTracker.Core.Services
 
             return groups;
         }
-        public string ExportMissingText()
+        public string ExportMissingText(bool extras = false)
         {
-            var lines = SortCodes(AllStickers.Except(OwnedStickers), "Σελίδα")
+            var lines = SortCodes(MissingCodes(extras), "Σελίδα")
                 .Select(code =>
                 {
                     var page = StickerPages.TryGetValue(code, out var p)
@@ -255,8 +280,9 @@ namespace PaniniTracker.Core.Services
         public static List<StickerDefinition> ParseAlbumList(string text) =>
             AlbumListParser.Parse(text, AlbumDefinition.Fifa);
 
-        private bool MatchFilter(string code, string search, string group)
+        private bool MatchFilter(string code, string search, string group, string? category)
         {
+            if (!string.IsNullOrEmpty(category) && CategoryOf(code) != category) return false;
             search = search.Trim().ToUpperInvariant();
 
             if (!string.IsNullOrWhiteSpace(search) && !code.Contains(search))
@@ -294,7 +320,7 @@ namespace PaniniTracker.Core.Services
             var match = Regex.Match(code, @"^[A-Z]+");
             return match.Success ? match.Value : "";
         }
-        private static string NaturalSortKey(string code)
+        public static string NaturalSortKey(string code)
         {
             return Regex.Replace(code, @"\d+", m => m.Value.PadLeft(6, '0'));
         }

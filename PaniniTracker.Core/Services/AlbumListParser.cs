@@ -23,12 +23,17 @@ public static class AlbumListParser
             line++;
             if (string.IsNullOrWhiteSpace(raw)) continue;
             var fields = raw.Split('|', StringSplitOptions.TrimEntries);
-            if (fields.Length is < 2 or > 4 ||
-                !int.TryParse(fields[0], NumberStyles.None, CultureInfo.InvariantCulture, out var page))
-                throw Invalid(line);
+            if (fields.Length is < 2 or > 4) throw Invalid(line);
+            int? page = null;
+            if (int.TryParse(fields[0], NumberStyles.None, CultureInfo.InvariantCulture, out var number))
+                page = number;
+            else if (fields[0] != "-") throw Invalid(line);
 
             var group = Label(fields.ElementAtOrDefault(2));
             var category = Label(fields.ElementAtOrDefault(3));
+            // A dash denotes an unpaged optional edition, never a placeholder page.
+            if ((page == null) != (album.HasExtras && StickerEdition.IsExtra(category)))
+                throw Invalid(line);
             var tokens = Tokens(fields[1].Replace('&', ' '));
             if (tokens.Length == 0 || group == "ΟΛΑ") throw Invalid(line);
             foreach (var token in tokens)

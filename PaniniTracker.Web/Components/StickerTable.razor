@@ -64,6 +64,11 @@
 
     private List<StickerRow> SortedRows = new();
 
+    [Parameter] public string? SortMode { get; set; }
+    private string? previousMode;
+    private string CodeKey(StickerRow row) => SortMode == null ? row.Code :
+        PaniniTracker.Core.Services.CollectionService.NaturalSortKey(row.Code);
+
     private string SortColumn = "Page";
     private bool Ascending = true;
 
@@ -79,6 +84,12 @@
 
     protected override void OnParametersSet()
     {
+        if (SortMode != previousMode)
+        {
+            previousMode = SortMode;
+            SortColumn = SortMode == "Σελίδα" ? "Page" : "Code";
+            Ascending = true;
+        }
         ApplySort();
     }
 
@@ -115,16 +126,16 @@
         if (SortColumn == "Page")
         {
             query = Ascending
-                ? query.OrderBy(x => x.Page)
-                       .ThenBy(x => x.Code)
+                ? query.OrderBy(x => SortMode == null ? x.Page : x.Page ?? int.MaxValue)
+                       .ThenBy(CodeKey)
                 : query.OrderByDescending(x => x.Page)
-                       .ThenByDescending(x => x.Code);
+                       .ThenByDescending(CodeKey);
         }
         else
         {
             query = Ascending
-                ? query.OrderBy(x => x.Code)
-                : query.OrderByDescending(x => x.Code);
+                ? query.OrderBy(CodeKey)
+                : query.OrderByDescending(CodeKey);
         }
 
         SortedRows = query.ToList();

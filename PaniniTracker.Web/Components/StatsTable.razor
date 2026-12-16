@@ -4,7 +4,7 @@
     <table>
         <thead>
             <tr>
-                <th>Ομάδα</th>
+                <th>@Label</th>
                 <th>Έχεις</th>
                 <th>Σύνολο</th>
                 <th>Λείπουν</th>
@@ -37,6 +37,7 @@
 </div>
 
 @code {
+    [Parameter] public string Label { get; set; } = "Ομάδα";
     [Parameter]
     public List<GroupStatsRow> Rows { get; set; } = new();
 }

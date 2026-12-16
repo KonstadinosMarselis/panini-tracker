@@ -14,6 +14,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <EmbeddedResource Include="../Docs/PANINI_EUROLEAGUE2026_2027_ALBUM_LIST.txt" LogicalName="EuroLeague2026.txt" />
     <EmbeddedResource Include="../Docs/PANINI_FIFA2026_ALBUM_LIST.txt" LogicalName="Fifa2026.txt" />
     <ProjectReference Include="..\PaniniTracker.Core\PaniniTracker.Core.csproj" />
   </ItemGroup>

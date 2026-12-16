@@ -24,7 +24,7 @@ public sealed class AlbumStorageService(BrowserStorageService browser)
     private static Dictionary<string, int> ReadFifaPages()
     {
         return CollectionService.ParseAlbumList(AlbumCatalogService.ReadList(AlbumDefinition.Fifa))
-            .ToDictionary(s => s.Code, s => s.Page);
+            .ToDictionary(s => s.Code, s => s.Page!.Value);
     }
 
     // Dashboard reads never migrate data or change an editor's write snapshot.
