@@ -1,0 +1,237 @@
+﻿using Microsoft.JSInterop;
+using PaniniTracker.Core.Models;
+using PaniniTracker.Core.Services;
+using PaniniTracker.Web.Services;
+using System.Text.Json;
+using Xunit;
+
+namespace PaniniTracker.Tests;
+
+public class AlbumStorageTests
+{
+    private const string Old = "panini_save";
+    private const string Key = "panini_save_fifa-world-cup-2026";
+    private static readonly AlbumDefinition Fifa = AlbumDefinition.Fifa;
+    private static readonly AlbumDefinition Other = new("test-only", "Synthetic");
+    private readonly MemoryJs js = new();
+    private AlbumStorageService Open() => new(new BrowserStorageService(js));
+    private static Task<bool> NoPrompt() => throw new InvalidOperationException("Unexpected prompt");
+
+    private static SaveData Sample(string code) => new()
+    {
+        All = [code], Owned = [code], Pages = new() { [code] = 1 }
+    };
+
+    private static string Legacy()
+    {
+        var c = new CollectionService();
+        c.ImportAlbumList(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "PANINI_FIFA2026_ALBUM_LIST.txt")));
+        c.AddOwnedCodes("ARG1 MEX2 FWC3 XYZ99");
+        c.AddOwnedCodes("ARG1 MEX2");
+        return JsonSerializer.Serialize(c.GetSaveData());
+    }
+
+    [Fact]
+    public async Task AlbumsRemainIndependentEvenWithSharedCodes()
+    {
+        var storage = Open();
+        Assert.Null(await storage.LoadAsync(Fifa));
+        Assert.Null(await storage.LoadAsync(Other));
+        var one = Sample("ARG1");
+        await storage.SaveAsync(Fifa, one);
+        one.Owned.Clear();
+        await storage.SaveAsync(Other, one);
+        Assert.Contains("panini_save_test-only", js.Items.Keys);
+        Assert.Equal("ARG1", Assert.Single((await Open().LoadAsync(Fifa))!.Owned));
+        Assert.Empty((await Open().LoadAsync(Other))!.Owned);
+        Assert.DoesNotContain(Old, js.Items.Keys);
+    }
+
+    [Fact]
+    public async Task MigrationPreservesEveryFieldAndIsIdempotent()
+    {
+        var raw = js.Items[Old] = Legacy();
+        var storage = Open();
+        Assert.Null(await storage.LoadAsync(Other));
+        Assert.Single(js.Items);
+        Assert.Equal(raw, JsonSerializer.Serialize(await storage.LoadAsync(Fifa)));
+        var saved = JsonSerializer.Deserialize<AlbumSaveData>(js.Items[Key])!;
+        Assert.Equal("fifa-world-cup-2026", saved.AlbumId);
+        Assert.Equal(2, saved.SchemaVersion);
+        Assert.Equal(raw, JsonSerializer.Serialize(saved.Data));
+        Assert.Equal(raw, JsonSerializer.Serialize(await Open().LoadAsync(Fifa)));
+        Assert.Equal(raw, js.Items[Old]);
+        Assert.Equal(1, js.Writes);
+    }
+
+    [Fact]
+    public async Task ExistingSaveAlwaysWinsOverLegacy()
+    {
+        js.Items[Old] = Legacy();
+        var newer = js.Items[Key] = AlbumStorageService.ExportBackup(Fifa, Sample("ARG2"));
+        Assert.Equal("ARG2", Assert.Single((await Open().LoadAsync(Fifa))!.Owned));
+        Assert.Equal(newer, js.Items[Key]);
+        Assert.Equal(0, js.Writes);
+    }
+
+    [Theory]
+    [InlineData("{")]
+    [InlineData("{}")]
+    [InlineData("null")]
+    [InlineData("")]
+    [InlineData("""{"All":["ABC1"],"Owned":[],"Ignored":[],"Pages":{"ABC1":1}}""")]
+    public async Task UnsafeLegacyBlocksWrites(string raw)
+    {
+        js.Items[Old] = raw;
+        var storage = Open();
+        await Assert.ThrowsAsync<InvalidDataException>(() => storage.LoadAsync(Fifa));
+        await Assert.ThrowsAsync<InvalidDataException>(() => storage.SaveAsync(Fifa, new()));
+        Assert.Equal(raw, js.Items[Old]);
+        Assert.Single(js.Items);
+    }
+
+    [Fact]
+    public async Task DamagedNewSaveCannotBeReplacedByMigrationOrEmptySave()
+    {
+        js.Items[Old] = Legacy();
+        js.Items[Key] = "{";
+        var storage = Open();
+        await Assert.ThrowsAsync<InvalidDataException>(() => storage.LoadAsync(Fifa));
+        await Assert.ThrowsAsync<InvalidDataException>(() => storage.SaveAsync(Fifa, new()));
+        Assert.Equal("{", js.Items[Key]);
+        Assert.Equal(0, js.Writes);
+    }
+
+    [Fact]
+    public async Task FailedMigrationCanRetryWithoutChangingLegacy()
+    {
+        var raw = js.Items[Old] = Legacy();
+        js.Fail = true;
+        var storage = Open();
+        await Assert.ThrowsAsync<JSException>(() => storage.LoadAsync(Fifa));
+        Assert.Single(js.Items);
+        await Assert.ThrowsAsync<InvalidDataException>(() => storage.SaveAsync(Fifa, new()));
+        js.Fail = false;
+        Assert.Equal(raw, JsonSerializer.Serialize(await storage.LoadAsync(Fifa)));
+        Assert.Equal(raw, js.Items[Old]);
+    }
+
+    [Fact]
+    public async Task FailedVerificationBlocksSubsequentWrites()
+    {
+        var raw = js.Items[Old] = Legacy();
+        js.Mismatch = true;
+        var storage = Open();
+        await Assert.ThrowsAsync<InvalidDataException>(() => storage.LoadAsync(Fifa));
+        await Assert.ThrowsAsync<InvalidDataException>(() => storage.SaveAsync(Fifa, new()));
+        Assert.Equal(raw, js.Items[Old]);
+    }
+
+    [Fact]
+    public async Task OldAndNewBackupsRequireConfirmationForReplacement()
+    {
+        var storage = Open();
+        await storage.LoadAsync(Fifa);
+        var raw = Legacy();
+        Assert.Equal(raw, JsonSerializer.Serialize(await storage.ImportBackupAsync(Fifa, raw, NoPrompt)));
+        var before = js.Items[Key];
+        var backup = AlbumStorageService.ExportBackup(Fifa, Sample("ARG3"));
+        Assert.Null(await storage.ImportBackupAsync(Fifa, backup, () => Task.FromResult(false)));
+        Assert.Equal(before, js.Items[Key]);
+        var prompted = false;
+        await storage.ImportBackupAsync(Fifa, backup, () => Task.FromResult(prompted = true));
+        Assert.True(prompted);
+        Assert.Equal(backup, js.Items[Key]);
+    }
+
+    [Fact]
+    public async Task ForeignUnknownAndMalformedBackupsDoNotReplaceCollection()
+    {
+        js.Items[Old] = Legacy();
+        var storage = Open();
+        await storage.LoadAsync(Fifa);
+        var before = js.Items[Key];
+        foreach (var json in new[] { "{", "{}", JsonSerializer.Serialize(Sample("ABC1")),
+            AlbumStorageService.ExportBackup(Other, Sample("ARG1")),
+            JsonSerializer.Serialize(new AlbumSaveData(Fifa.Id, 999, Sample("ARG1"))) })
+            await Assert.ThrowsAsync<InvalidDataException>(() => storage.ImportBackupAsync(Fifa, json, NoPrompt));
+        await storage.LoadAsync(Other);
+        await Assert.ThrowsAsync<InvalidDataException>(() => storage.ImportBackupAsync(Other, Legacy(), NoPrompt));
+        Assert.Equal(before, js.Items[Key]);
+        Assert.Equal(1, js.Writes);
+    }
+
+    [Fact]
+    public async Task FailedWriteRestoresUnmodifiedSnapshot()
+    {
+        js.Items[Old] = Legacy();
+        var storage = Open();
+        var data = (await storage.LoadAsync(Fifa))!;
+        var before = js.Items[Key];
+        data.Pages.Clear();
+        js.Fail = true;
+        await Assert.ThrowsAsync<JSException>(() => storage.SaveAsync(Fifa, data));
+        Assert.True(storage.TryRestoreSnapshot(Fifa, out var previous));
+        Assert.Equal(979, previous.Pages.Count);
+        Assert.Equal(before, js.Items[Key]);
+    }
+
+    [Fact]
+    public async Task StaleSessionCannotOverwriteNewerSave()
+    {
+        var storage = Open();
+        await storage.LoadAsync(Fifa);
+        var newer = js.Items[Key] = AlbumStorageService.ExportBackup(Fifa, Sample("ARG1"));
+        await Assert.ThrowsAsync<InvalidDataException>(() => storage.SaveAsync(Fifa, new()));
+        Assert.Equal(newer, js.Items[Key]);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task MissingDuplicateCountsAreOnlyAllowedForLegacy(bool legacy)
+    {
+        var storage = Open();
+        await storage.LoadAsync(Fifa);
+        var root = System.Text.Json.Nodes.JsonNode.Parse(Legacy())!;
+        root.AsObject().Remove("Duplicates");
+        if (legacy)
+        {
+            var data = await storage.ImportBackupAsync(Fifa, root.ToJsonString(), NoPrompt);
+            Assert.Empty(data!.Duplicates);
+        }
+        else
+        {
+            var json = JsonSerializer.Serialize(new { AlbumId = Fifa.Id, SchemaVersion = 2, Data = root });
+            await Assert.ThrowsAsync<InvalidDataException>(() => storage.ImportBackupAsync(Fifa, json, NoPrompt));
+            Assert.Empty(js.Items);
+        }
+    }
+
+    private sealed class MemoryJs : IJSRuntime
+    {
+        public Dictionary<string, string> Items { get; } = new();
+        public bool Fail, Mismatch;
+        public int Writes;
+
+        public ValueTask<T> InvokeAsync<T>(string identifier, CancellationToken token, object?[]? args)
+            => InvokeAsync<T>(identifier, args);
+
+        public ValueTask<T> InvokeAsync<T>(string identifier, object?[]? args)
+        {
+            var key = (string)args![0]!;
+            var current = Items.GetValueOrDefault(key);
+            if (identifier == "localStorage.getItem")
+                return ValueTask.FromResult((T)(object)(Mismatch && Writes > 0 ? "{}" : current)!);
+            Assert.Equal("paniniTryWrite", identifier);
+            if (Fail) throw new JSException("Quota exceeded");
+            var matched = current == (string?)args[1];
+            if (matched)
+            {
+                Items[key] = (string)args[2]!;
+                Writes++;
+            }
+            return ValueTask.FromResult((T)(object)matched);
+        }
+    }
+}

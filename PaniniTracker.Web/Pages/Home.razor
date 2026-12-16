@@ -3,7 +3,7 @@
 @using PaniniTracker.Core.Services
 @using PaniniTracker.Web.Services
 @inject CollectionService Collection
-@inject BrowserStorageService Storage
+@inject AlbumStorageService Storage
 @inject IJSRuntime JS
 @using Microsoft.JSInterop
 
@@ -28,6 +28,8 @@
         </div>
     }
 
+    @if (Ready)
+    {
     <section class="cards">
         <div class="card">
             <span>Σύνολο άλμπουμ</span>
@@ -194,10 +196,12 @@
         }
 
     </section>
+    }
 </div>
 
 @code {
-    private const string StorageKey = "panini_save";
+    private static readonly AlbumDefinition Album = AlbumDefinition.Fifa;
+    private bool Ready;
 
     private string InputText = "";
     private string SearchText = "";
@@ -220,15 +224,24 @@
 
     protected override async Task OnInitializedAsync()
     {
-        var data = await Storage.LoadAsync<SaveData>(StorageKey);
-
-        if (data is not null)
+        try
         {
-            Collection.LoadData(data);
+            Collection.LoadData(await Storage.LoadAsync(Album) ?? new SaveData());
+            Refresh();
+            Ready = true;
         }
-
-        Refresh();
+        catch (Exception ex) when (ex is InvalidDataException or JSException)
+        {
+            Message = ErrorMessage(ex) + " Η επεξεργασία έχει αποκλειστεί. Ελέγξτε την τοπική αποθήκευση και ανανεώστε τη σελίδα.";
+        }
     }
+
+    private static string ErrorMessage(Exception ex) => ex switch
+    {
+        InvalidDataException => ex.Message,
+        IOException => "Αποτυχία ανάγνωσης αρχείου. Ελέγξτε το όριο των 5 MB.",
+        _ => "Αποτυχία πρόσβασης στην τοπική αποθήκευση. Ελέγξτε τον διαθέσιμο χώρο και τα δικαιώματα."
+    };
 
     private async Task ImportAlbumFile(InputFileChangeEventArgs e)
     {
@@ -241,7 +254,7 @@
 
         Collection.ImportAlbumList(text);
 
-        await SaveAsync();
+        if (!await SaveAsync()) return;
 
         Message = $"Έγινε εισαγωγή λίστας άλμπουμ. Συνολικοί κωδικοί: {Collection.AllStickers.Count}";
 
@@ -258,7 +271,7 @@
 
         var result = Collection.AddOwnedCodes(text);
 
-        await SaveAsync();
+        if (!await SaveAsync()) return;
 
         Message =
             $"Ομαδική εισαγωγή από αρχείο: " +
@@ -272,7 +285,7 @@
     {
         var result = Collection.AddOwnedCodes(InputText);
 
-        await SaveAsync();
+        if (!await SaveAsync()) return;
 
         Message =
             $"Νέα αυτοκόλλητα: {result.Added} | " +
@@ -286,7 +299,7 @@
     {
         var removed = Collection.RemoveOwnedCodes(InputText);
 
-        await SaveAsync();
+        if (!await SaveAsync()) return;
 
         Message = $"Αφαιρέθηκαν {removed} αυτοκόλλητα.";
 
@@ -297,7 +310,7 @@
     {
         Collection.RemoveOwnedCode(code);
 
-        await SaveAsync();
+        if (!await SaveAsync()) return;
 
         Message = $"Αφαιρέθηκε το {code} από τη συλλογή.";
 
@@ -339,9 +352,21 @@
         Message = "Η λίστα ελλείψεων αποθηκεύτηκε.";
     }
 
-    private async Task SaveAsync()
+    private async Task<bool> SaveAsync()
     {
-        await Storage.SaveAsync(StorageKey, Collection.GetSaveData());
+        try
+        {
+            await Storage.SaveAsync(Album, Collection.GetSaveData());
+            return true;
+        }
+        catch (Exception ex) when (ex is InvalidDataException or JSException)
+        {
+            Message = ErrorMessage(ex);
+            Ready = Storage.TryRestoreSnapshot(Album, out var previous);
+            Collection.LoadData(previous);
+            Refresh();
+            return false;
+        }
     }
 
     private void Refresh()
@@ -368,14 +393,7 @@
     }
     private async Task ExportBackup()
     {
-        var data = Collection.GetSaveData();
-
-        var json = System.Text.Json.JsonSerializer.Serialize(
-            data,
-            new System.Text.Json.JsonSerializerOptions
-            {
-                WriteIndented = true
-            });
+        var json = AlbumStorageService.ExportBackup(Album, Collection.GetSaveData());
 
         await JS.InvokeVoidAsync(
             "downloadFile",
@@ -387,26 +405,27 @@
     }
     private async Task ImportBackupFile(InputFileChangeEventArgs e)
     {
-        var file = e.File;
+        try
+        {
+            await using var stream = e.File.OpenReadStream(5 * 1024 * 1024);
+            using var reader = new StreamReader(stream);
+            var data = await Storage.ImportBackupAsync(Album, await reader.ReadToEndAsync(),
+                () => JS.InvokeAsync<bool>("confirm",
+                    $"Να αντικατασταθεί η υπάρχουσα συλλογή {Album.Name} με το backup;").AsTask());
+            if (data is null)
+            {
+                Message = "Η εισαγωγή ακυρώθηκε.";
+                return;
+            }
 
-        await using var stream = file.OpenReadStream(5 * 1024 * 1024);
-
-        using var reader = new StreamReader(stream);
-
-        var json = await reader.ReadToEndAsync();
-
-        var data = System.Text.Json.JsonSerializer.Deserialize<SaveData>(json);
-
-        if (data is null)
-            return;
-
-        Collection.LoadData(data);
-
-        await SaveAsync();
-
-        Message = "Η συλλογή εισήχθη επιτυχώς.";
-
-        Refresh();
+            Collection.LoadData(data);
+            Refresh();
+            Message = "Η συλλογή εισήχθη επιτυχώς.";
+        }
+        catch (Exception ex) when (ex is InvalidDataException or JSException or IOException)
+        {
+            Message = ErrorMessage(ex);
+        }
     }
 
     private async Task ImportDuplicatesFile(InputFileChangeEventArgs e)
@@ -429,7 +448,7 @@
             Collection.DuplicateStickers[code]++;
         }
 
-        await SaveAsync();
+        if (!await SaveAsync()) return;
 
         Message = $"Έγινε εισαγωγή διπλών. Σύνολο διπλών: {Collection.GetTotalDuplicates()}";
 

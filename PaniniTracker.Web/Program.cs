@@ -12,5 +12,6 @@ builder.RootComponents.Add<HeadOutlet>("head::after");
 
 builder.Services.AddScoped<CollectionService>();
 builder.Services.AddScoped<BrowserStorageService>();
+builder.Services.AddScoped<AlbumStorageService>();
 
 await builder.Build().RunAsync();

@@ -11,6 +11,7 @@
     <PackageReference Include="xunit" Version="2.9.2" />
     <PackageReference Include="xunit.runner.visualstudio" Version="2.8.2" PrivateAssets="all" />
     <ProjectReference Include="../PaniniTracker.Core/PaniniTracker.Core.csproj" />
+    <ProjectReference Include="../PaniniTracker.Web/PaniniTracker.Web.csproj" />
     <None Include="../Docs/PANINI_FIFA2026_ALBUM_LIST.txt" Link="PANINI_FIFA2026_ALBUM_LIST.txt" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

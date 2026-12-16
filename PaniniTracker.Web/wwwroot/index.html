@@ -32,6 +32,12 @@
     <script>navigator.serviceWorker.register('service-worker.js');</script>
 
     <script>
+        window.paniniTryWrite = (key, expected, json) => {
+            if (localStorage.getItem(key) !== expected) return false;
+            localStorage.setItem(key, json);
+            return true;
+        };
+
         window.downloadFile = (filename, content, contentType) => {
 
             const file = new Blob([content], { type: contentType });

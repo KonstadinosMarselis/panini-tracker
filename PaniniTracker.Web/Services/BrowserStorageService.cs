@@ -12,6 +12,12 @@ namespace PaniniTracker.Web.Services
             _js = js;
         }
 
+        public ValueTask<string?> ReadRawAsync(string key) =>
+            _js.InvokeAsync<string?>("localStorage.getItem", key);
+
+        public ValueTask<bool> TryWriteAsync(string key, string? expected, string json) =>
+            _js.InvokeAsync<bool>("paniniTryWrite", key, expected, json);
+
         public async Task SaveAsync<T>(string key, T value)
         {
             var json = JsonSerializer.Serialize(value);
