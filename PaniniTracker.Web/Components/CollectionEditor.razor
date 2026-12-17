@@ -1,4 +1,4 @@
-﻿@using PaniniTracker.Core.Models
+@using PaniniTracker.Core.Models
 @using PaniniTracker.Core.Services
 @using PaniniTracker.Web.Services
 @inject AlbumCatalogService Catalog
@@ -11,7 +11,7 @@
 <main class="app-shell">
     @if (Ready)
     {
-        <CollectionDashboard Album="Album" Summary="Summary" Duplicates="Collection.GetTotalDuplicates()"
+        <CollectionDashboard Album="Album" Summary="Summary" Duplicates="AvailableCount"
                              Extras="Extras" Rare="Rare" SuperRare="SuperRare" />
         <QuickEntry @bind-Value="InputText" Example="@Album.InputExample"
                     OnAdd="AddOwned" OnRemove="RemoveOwned" OnClear="ClearInput" />
@@ -86,11 +86,14 @@
                     }
                     else if (ActiveTab == "duplicates")
                     {
-                        <h2>Διπλά (@DuplicateRows.Sum(row => row.Count))</h2>
+                        <h2>Διαθέσιμα διπλά (@DuplicateCount)</h2>
                     }
                     else
                     {
-                        <h2>Συλλογή (@OwnedRows.Count)</h2>
+                        <div class="switcher">
+                            <button aria-pressed="@(ActiveTab == "owned" ? "true" : "false")" @onclick='() => Navigate("owned")'>Αποκτημένα (@OwnedRows.Count)</button>
+                            <button aria-pressed="@(ActiveTab == "all" ? "true" : "false")" @onclick='() => Navigate("all")'>Όλα (@AllRows.Count)</button>
+                        </div>
                     }
                 </div>
                 <section class="filters @(FiltersVisible ? "expanded" : "")">
@@ -129,15 +132,10 @@
                         <option value="Ομάδα / Κωδικός">Ανά κωδικό</option>
                     </select>
                 </section>
-                @if (ActiveTab == "duplicates")
-                {
-                    <DuplicateTable Rows="DuplicateRows" />
-                }
-                else
-                {
-                    <StickerTable @key="ActiveTab" Rows="VisibleRows" SortMode="@SortMode"
-                                  CanRemove="@(ActiveTab == "owned")" OnRemove="RemoveSingleOwned" />
-                }
+                <StickerTable @key="ActiveTab" Rows="VisibleRows" SortMode="@SortMode"
+                    Collection="Collection" ReadOnly="@(ActiveTab == "ignored")"
+                    MissingOnly="@(MainTab == "missing")" DuplicatesOnly="@(ActiveTab == "duplicates")" Grid="Grid" GridChanged="SetGrid" OnStep="Step"
+                    FilterKey="@($"{SearchText}|{SelectedGroup}|{Category}")" />
                 @if (MainTab == "missing" && ExportText.Length > 0)
                 {
                     <textarea aria-label="Εξαγόμενη λίστα" readonly class="export-box">@ExportText</textarea>
@@ -151,6 +149,21 @@
     [Parameter, EditorRequired] public AlbumDefinition Album { get; set; } = default!;
     private CollectionService Collection = default!;
     private bool Ready;
+    private bool Grid;
+    private readonly CollectionEditQueue Edits = new();
+    private List<StickerRow> AllRows = new();
+    private List<StickerRow> DuplicateCodes = new();
+
+    private async Task SetGrid(bool grid)
+    {
+        Grid = grid;
+        try { await new CollectionViewPreference(JS).SaveAsync(grid); }
+        catch (JSException)
+        {
+            Notice = "warning";
+            Message = "Η προβολή άλλαξε προσωρινά. Δεν αποθηκεύτηκε η προτίμηση.";
+        }
+    }
 
     private string InputText = "";
     private bool FiltersVisible;
@@ -183,12 +196,13 @@
 
     private List<GroupStatsRow> GroupStats = new();
     private List<GroupStatsRow> Top5Stats = new();
-    private List<DuplicateStickerRow> DuplicateRows = new();
+    private int DuplicateCount, AvailableCount;
 
     protected override async Task OnInitializedAsync()
     {
         try
         {
+            Grid = await new CollectionViewPreference(JS).IsGridAsync();
             Collection = await Catalog.OpenAsync(Album.Id);
             Refresh();
             Ready = true;
@@ -207,7 +221,9 @@
         _ => "Αποτυχία πρόσβασης στην τοπική αποθήκευση. Ελέγξτε τον διαθέσιμο χώρο και τα δικαιώματα."
     };
 
-    private async Task ImportAlbumFile(InputFileChangeEventArgs e)
+    private Task ImportAlbumFile(InputFileChangeEventArgs e) => Edits.RunAsync(() => Ready ? ImportAlbumFileAsync(e) : Task.CompletedTask);
+
+    private async Task ImportAlbumFileAsync(InputFileChangeEventArgs e)
     {
         var file = e.File;
 
@@ -231,7 +247,9 @@
 
         Refresh();
     }
-    private async Task ImportOwnedFile(InputFileChangeEventArgs e)
+    private Task ImportOwnedFile(InputFileChangeEventArgs e) => Edits.RunAsync(() => Ready ? ImportOwnedFileAsync(e) : Task.CompletedTask);
+
+    private async Task ImportOwnedFileAsync(InputFileChangeEventArgs e)
     {
         var file = e.File;
 
@@ -260,7 +278,9 @@
 
         Refresh();
     }
-    private async Task AddOwned()
+    private Task AddOwned() => Edits.RunAsync(() => Ready ? AddOwnedAsync() : Task.CompletedTask);
+
+    private async Task AddOwnedAsync()
     {
         AddStickerResult result;
         try { result = Collection.AddOwnedCodes(InputText); }
@@ -282,7 +302,9 @@
         Refresh();
     }
 
-    private async Task RemoveOwned()
+    private Task RemoveOwned() => Edits.RunAsync(() => Ready ? RemoveOwnedAsync() : Task.CompletedTask);
+
+    private async Task RemoveOwnedAsync()
     {
         int removed;
         try { removed = Collection.RemoveOwnedCodes(InputText); }
@@ -301,17 +323,26 @@
         Refresh();
     }
 
-    private async Task RemoveSingleOwned(string code)
+    private Task Step((string Code, int Delta, bool DuplicatesOnly) change) => Edits.RunAsync(async () =>
     {
-        Collection.RemoveOwnedCode(code);
-
-        if (!await SaveAsync()) return;
-
-        Notice = "success";
-        Message = $"Αφαιρέθηκε το {code} από τη συλλογή.";
-
-        Refresh();
-    }
+        if (!Ready) return;
+        var wasOwned = Collection.OwnedStickers.Contains(change.Code);
+        if (change.DuplicatesOnly && Collection.AvailableDuplicates(change.Code) == 0) return;
+        if (!wasOwned && Collection.GetQuantity(change.Code) > 0 &&
+            !await JS.InvokeAsync<bool>("confirm",
+                $"Το {change.Code} έχει {Collection.GetQuantity(change.Code)} αντίτυπα μόνο στα διπλά. " +
+                "Με την αλλαγή, ένα από όσα απομένουν θα καταχωριστεί ως αποκτημένο και τα υπόλοιπα ως διπλά. Συνέχεια;"))
+            return;
+        var changed = change.DuplicatesOnly
+            ? Collection.ChangeDuplicateQuantity(change.Code, change.Delta)
+            : Collection.ChangeQuantity(change.Code, change.Delta);
+        if (!changed) return;
+        // A second or later copy changes only the duplicates projection.
+        if (wasOwned && Collection.OwnedStickers.Contains(change.Code)) RefreshDuplicates();
+        else Refresh(keepAllRows: true);
+        StateHasChanged();
+        await SaveAsync();
+    });
 
     private void ClearInput()
     {
@@ -396,7 +427,7 @@
         Missing = summary.Missing, CompletionPercentage = summary.CompletionPercentage
     };
 
-    private void Refresh()
+    private void Refresh(bool keepAllRows = false)
     {
         ExportText = "";
         Summary = Collection.GetSummary();
@@ -429,22 +460,33 @@
             StickerEdition.IsExtra(Category) ? null : Category);
         OwnedRows = Collection.GetOwnedRows(SearchText, SelectedGroup, SortMode, Category);
         IgnoredRows = Collection.GetIgnoredRows(SearchText, SelectedGroup, SortMode, Category);
-        DuplicateRows = Collection.GetDuplicateRows(SearchText, SelectedGroup, SortMode, Category);
-
+        RefreshDuplicates();
+        if (!keepAllRows) AllRows = Collection.GetAllRows(SearchText, SelectedGroup, SortMode, Category);
+        if (Collection.DuplicateStickers.Any(pair => pair.Value > 0 && !Collection.OwnedStickers.Contains(pair.Key)))
+            OwnedRows = AllRows.Where(row => Collection.GetQuantity(row.Code) > 0).ToList();
         GroupStats = Collection.GetGroupStats();
         Top5Stats = Collection.GetTop5ClosestGroups();
+    }
+
+    private void RefreshDuplicates()
+    {
+        AvailableCount = Collection.DuplicateStickers.Keys.Sum(Collection.AvailableDuplicates);
+        var available = Collection.GetDuplicateRows(SearchText, SelectedGroup, SortMode, Category)
+            .Where(row => Collection.AvailableDuplicates(row.Code) > 0).ToList();
+        DuplicateCount = available.Sum(row => Collection.AvailableDuplicates(row.Code));
+        DuplicateCodes = available.Select(row => new StickerRow { Code = row.Code, Page = row.Page }).ToList();
     }
 
     private CollectionSummary? Extras, Rare, SuperRare;
 
     private string MainTab => ActiveTab switch
     {
-        "extras" => "missing", "ignored" => "manage", _ => ActiveTab
+        "all" => "owned", "extras" => "missing", "ignored" => "manage", _ => ActiveTab
     };
 
     private List<StickerRow> VisibleRows => ActiveTab switch
     {
-        "extras" => ExtraRows, "owned" => OwnedRows, "ignored" => IgnoredRows, _ => MissingRows
+        "all" => AllRows, "duplicates" => DuplicateCodes, "extras" => ExtraRows, "owned" => OwnedRows, "ignored" => IgnoredRows, _ => MissingRows
     };
 
     private void Dismiss() => Message = "";
@@ -469,7 +511,9 @@
         Notice = "success";
         Message = "Το backup δημιουργήθηκε.";
     }
-    private async Task ImportBackupFile(InputFileChangeEventArgs e)
+    private Task ImportBackupFile(InputFileChangeEventArgs e) => Edits.RunAsync(() => Ready ? ImportBackupFileAsync(e) : Task.CompletedTask);
+
+    private async Task ImportBackupFileAsync(InputFileChangeEventArgs e)
     {
         try
         {
@@ -497,7 +541,9 @@
         }
     }
 
-    private async Task ImportDuplicatesFile(InputFileChangeEventArgs e)
+    private Task ImportDuplicatesFile(InputFileChangeEventArgs e) => Edits.RunAsync(() => Ready ? ImportDuplicatesFileAsync(e) : Task.CompletedTask);
+
+    private async Task ImportDuplicatesFileAsync(InputFileChangeEventArgs e)
     {
         var file = e.File;
 

@@ -1,4 +1,4 @@
-﻿using Microsoft.JSInterop;
+using Microsoft.JSInterop;
 using PaniniTracker.Core.Models;
 using PaniniTracker.Core.Services;
 using PaniniTracker.Web.Services;
@@ -490,6 +490,30 @@ public class AlbumStorageTests
         Assert.Equal(raw, js.Items[Key]);
     }
 
+    [Fact]
+    public async Task LegacyCopiesSurviveEditReloadAndViewChanges()
+    {
+        var storage = Open();
+        js.Items[Old] = Legacy();
+        var c = new CollectionService();
+        c.LoadData((await storage.LoadAsync(Fifa))!);
+        Assert.Equal(2, c.GetQuantity("ARG1"));
+        Assert.True(c.ChangeQuantity("ARG1", 1));
+        await storage.SaveAsync(Fifa, c.GetSaveData());
+        var raw = js.Items[Key];
+        var view = new CollectionViewPreference(js);
+        Assert.False(await view.IsGridAsync());
+        await view.SaveAsync(true);
+        Assert.True(await new CollectionViewPreference(js).IsGridAsync());
+        await view.SaveAsync(false);
+        Assert.Equal("list", js.Items["panini_collection_view"]);
+        Assert.Equal(raw, js.Items[Key]);
+        var restored = new CollectionService();
+        restored.LoadData((await Open().LoadAsync(Fifa))!);
+        Assert.Equal(3, restored.GetQuantity("ARG1"));
+        Assert.Contains("XYZ99", restored.IgnoredCodes);
+    }
+
     private sealed class MemoryJs : IJSRuntime
     {
         public Dictionary<string, string> Items { get; } = new();
@@ -505,6 +529,11 @@ public class AlbumStorageTests
             var current = Items.GetValueOrDefault(key);
             if (identifier == "localStorage.getItem")
                 return ValueTask.FromResult((T)(object)(Mismatch && Writes > 0 ? "{}" : current)!);
+            if (identifier == "localStorage.setItem")
+            {
+                Items[key] = (string)args[1]!;
+                return ValueTask.FromResult(default(T)!);
+            }
             Assert.Equal("paniniTryWrite", identifier);
             if (Fail) throw new JSException("Quota exceeded");
             var matched = current == (string?)args[1];

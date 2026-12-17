@@ -1,0 +1,15 @@
+<div class="quantity" role="group" aria-label="@($"{(DuplicatesOnly ? "Διαθέσιμα διπλά" : "Αντίτυπα")} {Code}")">
+    <button type="button" disabled="@(!Editable || Quantity == 0)" aria-label="@($"Μείωση {Code}")"
+            @onclick="() => OnStep.InvokeAsync((Code, -1, DuplicatesOnly))">−</button>
+    <output>@Quantity</output>
+    <button type="button" disabled="@(!Editable)" aria-label="@($"Αύξηση {Code}")"
+            @onclick="() => OnStep.InvokeAsync((Code, 1, DuplicatesOnly))">+</button>
+</div>
+
+@code {
+    [Parameter] public string Code { get; set; } = "";
+    [Parameter] public long Quantity { get; set; }
+    [Parameter] public bool Editable { get; set; }
+    [Parameter] public bool DuplicatesOnly { get; set; }
+    [Parameter] public EventCallback<(string Code, int Delta, bool DuplicatesOnly)> OnStep { get; set; }
+}

@@ -1,67 +1,97 @@
-﻿@using PaniniTracker.Core.Models
+@using PaniniTracker.Core.Models
+@using PaniniTracker.Core.Services
 
-<div class="table-wrap">
+<div class="view-tools">
+    @if (!ReadOnly)
+    {
+        <div class="switcher" role="group" aria-label="Προβολή">
+            <button aria-pressed="@(!Grid ? "true" : "false")" @onclick="() => GridChanged.InvokeAsync(false)">Λίστα</button>
+            <button aria-pressed="@(Grid ? "true" : "false")" @onclick="() => GridChanged.InvokeAsync(true)">Πλέγμα</button>
+        </div>
+    }
+    @if (SortedRows.Count > Size)
+    {
+        <div class="pager">
+            <button disabled="@(Index == 0)" aria-label="Προηγούμενη σελίδα αποτελεσμάτων" @onclick="() => Index--">‹</button>
+            <span aria-live="polite">@(Index + 1) / @Pages</span>
+            <button disabled="@(Index + 1 >= Pages)" aria-label="Επόμενη σελίδα αποτελεσμάτων" @onclick="() => Index++">›</button>
+        </div>
+    }
+</div>
+<div class="table-wrap inventory @(Grid && !ReadOnly ? "tiles" : "")" @key="Index">
     <table class="stickers">
         <thead>
             <tr>
-                <th><button class="sortable" @onclick="TogglePageSort">Σελίδα @PageIndicator</button></th>
-
+                <th><button class="sortable" @onclick="TogglePageSort">Σελ. @PageIndicator</button></th>
                 <th><button class="sortable" @onclick="ToggleCodeSort">Κωδικός @CodeIndicator</button></th>
-
-                @if (CanRemove)
+                @if (!ReadOnly)
                 {
-                    <th></th>
+                    <th>Κατάσταση</th>
+                    <th>@(DuplicatesOnly ? "Διπλά" : "Ποσότητα")</th>
                 }
             </tr>
         </thead>
-
         <tbody>
-            @if (SortedRows.Count == 0)
+            @foreach (var row in SortedRows.Skip(Index * Size).Take(Size))
             {
-                <tr>
-                    <td colspan="3" class="empty">Δεν υπάρχουν εγγραφές.</td>
-                </tr>
-            }
-            else
-            {
-                @foreach (var row in SortedRows)
-                {
-                    <tr>
-                        <td>@(row.Page?.ToString() ?? "—")</td>
-
-                        <td><b class="code">@row.Code</b></td>
-
-                        @if (CanRemove)
+                var code = row.Code;
+                var quantity = DuplicatesOnly ? Collection.AvailableDuplicates(code) : Collection.GetQuantity(code);
+                var status = DuplicatesOnly ? "Διαθέσιμα" :
+                    MissingOnly && quantity > 0 ? "Μόνο διπλά" : quantity > 0 ? "Αποκτημένο" : "Λείπει";
+                var category = Collection.CategoryOf(code);
+                var state = DuplicatesOnly ? "copies" : quantity > 0 ? "held" : "absent";
+                <tr @key="code" class="@state">
+                    <td><span class="page-label">@(row.Page.HasValue ? "Σελ. " : "")</span>@(row.Page?.ToString() ?? "—")</td>
+                    <td>
+                        <b class="code">@(code)</b>
+                        @if (!ReadOnly)
                         {
-                            <td class="right">
-                                <button class="danger small" aria-label="@("Αφαίρεση " + row.Code)"
-                                        @onclick="() => OnRemove.InvokeAsync(row.Code)">
-                                    Αφαίρεση
-                                </button>
-                            </td>
+                            <span class="mobile-state">@status</span>
+                            @if (StickerEdition.IsExtra(category))
+                            {
+                                <strong class="@(category == StickerEdition.Rare ? "rare-label" : "super-label")">@category</strong>
+                            }
                         }
-                    </tr>
-                }
+                    </td>
+                    @if (!ReadOnly)
+                    {
+                        <td class="state">@status</td>
+                        <td>
+                            <QuantityControls Code="@row.Code" Quantity="quantity" DuplicatesOnly="DuplicatesOnly" OnStep="OnStep"
+                                Editable="@Collection.AllStickers.Contains(code)" />
+                        </td>
+                    }
+                </tr>
             }
         </tbody>
     </table>
+    @if (SortedRows.Count == 0)
+    {
+        <p class="empty">Δεν υπάρχουν εγγραφές.</p>
+    }
 </div>
 
 @code {
+    [Parameter] public List<StickerRow> Rows { get; set; } = new();
+    [Parameter, EditorRequired] public CollectionService Collection { get; set; } = default!;
+    [Parameter] public bool ReadOnly { get; set; }
+    [Parameter] public bool Grid { get; set; }
+    [Parameter] public EventCallback<bool> GridChanged { get; set; }
+    [Parameter] public EventCallback<(string Code, int Delta, bool DuplicatesOnly)> OnStep { get; set; }
+    [Parameter] public string FilterKey { get; set; } = "";
+    private string? previousFilter;
+    private const int Size = 48;
+    private int Index;
+    private int Pages => (SortedRows.Count + Size - 1) / Size;
 
-    [Parameter]
-    public List<StickerRow> Rows { get; set; } = new();
-
-    [Parameter]
-    public bool CanRemove { get; set; }
-
-    [Parameter]
-    public EventCallback<string> OnRemove { get; set; }
+    [Parameter] public bool MissingOnly { get; set; }
+    [Parameter] public bool DuplicatesOnly { get; set; }
 
     private List<StickerRow> SortedRows = new();
 
     [Parameter] public string? SortMode { get; set; }
     private string? previousMode;
+    private List<StickerRow>? previousRows;
     private string CodeKey(StickerRow row) => SortMode == null ? row.Code :
         PaniniTracker.Core.Services.CollectionService.NaturalSortKey(row.Code);
 
@@ -80,6 +110,10 @@
 
     protected override void OnParametersSet()
     {
+        if (ReferenceEquals(previousRows, Rows) && previousMode == SortMode && previousFilter == FilterKey) return;
+        previousRows = Rows;
+        if (previousFilter != FilterKey || SortMode != previousMode) Index = 0;
+        previousFilter = FilterKey;
         if (SortMode != previousMode)
         {
             previousMode = SortMode;
@@ -91,6 +125,7 @@
 
     private void TogglePageSort()
     {
+        Index = 0;
         if (SortColumn == "Page")
             Ascending = !Ascending;
         else
@@ -104,6 +139,7 @@
 
     private void ToggleCodeSort()
     {
+        Index = 0;
         if (SortColumn == "Code")
             Ascending = !Ascending;
         else
@@ -135,5 +171,6 @@
         }
 
         SortedRows = query.ToList();
+        Index = Math.Clamp(Index, 0, Math.Max(0, Pages - 1));
     }
 }

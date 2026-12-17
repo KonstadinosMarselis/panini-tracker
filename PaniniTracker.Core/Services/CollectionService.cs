@@ -1,4 +1,4 @@
-﻿using PaniniTracker.Core.Models;
+using PaniniTracker.Core.Models;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -137,6 +137,37 @@ namespace PaniniTracker.Core.Services
                 .ThenBy(x => album.HasExtras ? NaturalSortKey(x.Code) : x.Code)
                 .ToList();
         }
+
+        public long GetQuantity(string code) =>
+            (OwnedStickers.Contains(code) ? 1L : 0L) + DuplicateStickers.GetValueOrDefault(code);
+
+        // Reserve one physical copy even if a legacy record has no Owned flag.
+        public int AvailableDuplicates(string code) => (int)Math.Max(0, GetQuantity(code) - 1);
+
+        public bool ChangeDuplicateQuantity(string code, int step) =>
+            AvailableDuplicates(code) > 0 && ChangeQuantity(code, step);
+
+        public bool ChangeQuantity(string code, int step)
+        {
+            if (step is not (1 or -1) || !AllStickers.Contains(code)) return false;
+            // Bulk removal and legacy imports can leave duplicates without an owned copy.
+            // Count those copies once and normalize only the edited sticker.
+            var next = GetQuantity(code) + step;
+            if (next < 0) return false;
+            var duplicates = Math.Max(0, next - 1);
+            if (duplicates - DuplicateStickers.GetValueOrDefault(code) + GetTotalDuplicates() > int.MaxValue)
+                return false;
+
+            if (next == 0) OwnedStickers.Remove(code);
+            else OwnedStickers.Add(code);
+            if (duplicates == 0) DuplicateStickers.Remove(code);
+            else DuplicateStickers[code] = (int)duplicates;
+            return true;
+        }
+
+        public List<StickerRow> GetAllRows(string search, string group, string sortMode, string? category = null) =>
+            SortCodes(AllStickers.Where(code => MatchFilter(code, search, group, category)), sortMode)
+                .Select(ToStickerRow).ToList();
 
         public int GetTotalDuplicates()
         {
