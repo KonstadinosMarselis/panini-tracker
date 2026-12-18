@@ -1,0 +1,100 @@
+.insights {
+    --bar: var(--chart-series-1);
+    --donut-missing: var(--progress-track);
+    display: grid;
+    gap: 14px;
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
+}
+.insight-overview, .insight-metrics, .insight-pair, .team-tools {
+    display: grid;
+    gap: 12px;
+}
+.insight-card {
+    border: 1px solid var(--chart-grid);
+    border-radius: 16px;
+    padding: clamp(12px, 1.5vw, 20px);
+    background: var(--surface-inset);
+}
+.insights h2 { margin-bottom: 12px; }
+.insights h3 { font-size: 15px; color: var(--chart-label); margin: 12px 0 6px; }
+.insights p { font-size: 14px; color: var(--chart-label); line-height: 1.5; margin: 8px 0; }
+.insight-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.insight-metrics .insight-card { display: flex; flex-direction: column; justify-content: space-between; gap: 6px; }
+.insight-metrics dt { color: var(--chart-label); font-size: 13px; line-height: 1.35; }
+.insight-metrics dd { font-size: clamp(20px, 2vw, 28px); font-weight: 750; margin: 0; }
+.overview-ring { display: grid; place-items: center; }
+.completion-ring {
+    width: 154px;
+    aspect-ratio: 1;
+    display: grid;
+    place-items: center;
+    border-radius: 50%;
+    background: conic-gradient(var(--chart-owned) var(--filled), var(--donut-missing) 0);
+}
+.completion-ring strong {
+    width: 80%;
+    aspect-ratio: 1;
+    display: grid;
+    place-items: center;
+    background: var(--surface-inset);
+    border-radius: inherit;
+    font-size: 27px;
+}
+.ring-key { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-top: 12px; font-size: 13px; }
+.ring-key span:first-child, .complete { color: var(--chart-owned); }
+.insights .missing-link { color: var(--chart-missing); }
+.data-line { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 3px 6px; padding: 6px 3px; }
+.data-line button { background: transparent; padding: 4px 2px; min-height: 36px; border: 0; }
+.data-line .data-link { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px; text-align: left; }
+.data-link strong, .complete, .data-line .missing-link { font-size: 13px; }
+.data-link strong { color: var(--chart-label); }
+.data-line button:hover { background: var(--surface-raised); text-decoration: underline; }
+.data-track { grid-column: 1/-1; height: 7px; background: var(--chart-grid); border-radius: 8px; overflow: hidden; }
+.data-track i { display: block; height: 100%; background: var(--bar); border-radius: inherit; }
+.team-tools { margin-bottom: 10px; gap: 8px; }
+.team-tools > * { width: 100%; }
+.team-report .data-bars, .duplicate-report .data-bars {
+    max-height: 390px; overflow-y: auto; padding: 4px;
+}
+.page-report { --bar: var(--chart-series-2); }
+.special-report { --bar: var(--chart-series-3); }
+.optional-report { --bar: var(--chart-extra); margin-top: 16px; }
+.insight-metrics dt { display: block; }
+.insight-metrics small {
+    display: block;
+    margin-top: 5px;
+    font-size: 13px;
+    font-weight: 450;
+    line-height: 1.4;
+    color: var(--chart-label);
+}
+.ring-key span { display: inline-flex; align-items: center; gap: 4px; }
+.ring-key span::before { content: ""; width: 10px; height: 10px; border-radius: 50%; background: var(--chart-owned); }
+.ring-key span:last-child::before { background: var(--donut-missing); }
+.insight-pair { align-items: start; }
+.report-stack { display: grid; gap: 14px; }
+.report-stack .data-bars {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+    column-gap: 24px;
+}
+.page-toggle { margin: 12px auto 0; }
+.insights .data-link span { overflow-wrap: anywhere; }
+.insights .data-link strong { white-space: nowrap; }
+@media (min-width: 1000px) {
+    .report-stack .data-bars:has(> :nth-child(3)) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+.duplicate-report { --bar: var(--chart-duplicates); }
+.duplicate-report .data-link { grid-column: 1/-1; }
+.scope-clear { margin-bottom: 10px; overflow-wrap: anywhere; }
+@media (min-width: 720px) {
+    .insight-pair { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .insight-overview { grid-template-columns: 1fr 1.35fr; }
+    .team-tools { grid-template-columns: 1fr 1fr 1fr; }
+}
+@media (min-width: 1000px) {
+    .insight-metrics { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .insight-overview { grid-template-columns: 1fr 1.8fr; }
+    .team-report .data-bars { display: grid; grid-template-columns: 1fr 1fr; column-gap: 28px; }
+}

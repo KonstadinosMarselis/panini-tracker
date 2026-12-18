@@ -1,0 +1,162 @@
+@using PaniniTracker.Core.Services
+@using System.Globalization
+
+<div class="insights">
+    <section class="insight-overview">
+        <div class="insight-card overview-ring">
+            <h2>Βασική συλλογή · @Data.Base.Total</h2>
+            <div class="completion-ring" style="--filled:@(Data.Base.Percent.ToString(CultureInfo.InvariantCulture))%">
+                <strong>@Data.Base.Percent.ToString("0.#")%</strong>
+            </div>
+            <div class="ring-key">
+                <span>✓ Αποκτημένα <b>@Data.Base.Owned</b></span>
+                <span>− Ελλείψεις <b>@Data.Base.Missing</b></span>
+            </div>
+        </div>
+        <dl class="insight-metrics">
+            @foreach (var pair in Metrics)
+            {
+                <div class="insight-card"><dt>@pair.Label</dt><dd>@pair.Value<small>@pair.Detail</small></dd></div>
+            }
+        </dl>
+    </section>
+    @if (Data.LooseCodes > 0)
+    {
+        <p role="note">Κωδικοί μόνο στα διπλά (@Data.LooseCodes). Στα φυσικά αντίτυπα μετρούν όλα τα αντίτυπα. Στα διαθέσιμα διπλά κρατείται ένα ανά κωδικό. Η πρόοδος βασίζεται στις εγγραφές αποκτημένων.</p>
+    }
+
+    <div class="insight-pair">
+        <section class="insight-card nearest">
+            <h2>Top 5 · Κοντά στην ολοκλήρωση</h2>
+            @if (Data.Closest.Length > 0)
+            {
+                <StatisticsBars Rows="Data.Closest" Open="Open" />
+            }
+            else
+            {
+                <p>@(Data.Teams.Length > 0 && Data.CompletedTeams == Data.Teams.Length
+                    ? "Έχεις ολοκληρώσει όλες τις ομάδες!"
+                    : "Δεν υπάρχουν ακόμη ομάδες με μερική ολοκλήρωση.")</p>
+            }
+        </section>
+        <section class="insight-card furthest">
+            <h2>Top 5 · Περισσότερες ελλείψεις</h2>
+            <StatisticsBars Rows="Data.MostMissing" Open="Open" />
+        </section>
+    </div>
+
+    <section class="insight-card team-report">
+        <h2>Ομάδες · @Data.Teams.Length</h2>
+        <div class="team-tools">
+            <input type="search" aria-label="Αναζήτηση ομάδας" placeholder="Αναζήτηση ομάδας…" @bind="Query" @bind:event="oninput" />
+            <select aria-label="Σειρά ομάδων" @bind="Sort">
+                <option value="name">Αλφαβητικά</option>
+                <option value="high">Υψηλότερη πρόοδος</option>
+                <option value="low">Χαμηλότερη πρόοδος</option>
+                <option value="missing">Περισσότερες ελλείψεις</option>
+            </select>
+            <select aria-label="Κατάσταση ομάδων" @bind="Filter">
+                <option value="all">Όλες οι ομάδες</option>
+                <option value="done">Ολοκληρωμένες</option>
+                <option value="open">Μη ολοκληρωμένες</option>
+            </select>
+        </div>
+        <StatisticsBars Rows="FilteredTeams" Open="Open" />
+    </section>
+
+    <div class="report-stack">
+        <section class="insight-card page-report">
+            <h2>Σελίδες · @Data.PagePercent.ToString("0.#")%</h2>
+            <p>@Data.CompletedPages από @Data.Pages.Length ολοκληρωμένες · @Remaining(Data.Pages.Length - Data.CompletedPages)</p>
+            <StatisticsBars Rows="@(Expanded ? Data.Pages : Data.Pages.Take(PreviewSize))" Open="Open" />
+            @if (Data.Pages.Length > PreviewSize)
+            {
+                <button class="page-toggle" aria-expanded="@(Expanded ? "true" : "false")" @onclick="() => Expanded = !Expanded">
+                    @(Expanded ? "Σύμπτυξη σελίδων" : $"Όλες οι σελίδες ({Data.Pages.Length})")
+                </button>
+            }
+        </section>
+        <section class="insight-card special-report">
+            <h2>Ειδικές κατηγορίες</h2>
+            <StatisticsBars Rows="Data.Categories" Open="Open" />
+            @if (Data.Extras.Total > 0)
+            {
+                <div class="optional-report">
+                    <h2>Προαιρετικά · Extra</h2>
+                    <StatisticsBars Rows="Data.Optional.Prepend(Data.Extras)" Optional="true" Open="Open" />
+                    <p>Δεν επηρεάζουν τη βασική πρόοδο.</p>
+                </div>
+            }
+        </section>
+    </div>
+
+    <section class="insight-card duplicate-report">
+        <h2>Διαθέσιμα διπλά · @Data.All.Duplicates σε @Data.DuplicateCodes @(Data.DuplicateCodes == 1 ? "κωδικό" : "κωδικούς")</h2>
+        @if (Data.DuplicateCodes == 0)
+        {
+            <p>Δεν υπάρχουν διαθέσιμα διπλά.</p>
+        }
+        else
+        {
+            <div class="insight-pair">
+                <div>
+                    <h3>Top 5 κωδικοί</h3>
+                    <StatisticsBars Rows="Data.TopCodes" Copies="true" Open="Open" />
+                </div>
+                <div>
+                    <h3>Βασικά · @Data.Base.Duplicates</h3>
+                    <StatisticsBars Rows="WithCopies(Data.Teams.Concat(Data.Categories))" Copies="true" Open="Open" />
+                    @if (Data.Extras.Total > 0)
+                    {
+                        <h3>Extra · @Data.Extras.Duplicates</h3>
+                        <StatisticsBars Rows="WithCopies(Data.Optional)" Copies="true" Open="Open" />
+                    }
+                </div>
+            </div>
+        }
+    </section>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public CollectionStatistics Data { get; set; } = default!;
+    [Parameter] public EventCallback<(StatisticsRow Row, string Tab)> Open { get; set; }
+    private string Query = "", Sort = "name", Filter = "all";
+    private const int PreviewSize = 6;
+    private bool Expanded;
+    private static string Remaining(int count) => count == 1 ? "1 απομένει" : $"{count} απομένουν";
+    private static string Copies(int count) => count == 1 ? "1 διπλό" : $"{count} διπλά";
+    private string Basic => Data.Base.Owned == 1 ? "1 βασικό" : $"{Data.Base.Owned} βασικά";
+    private string Unique => Data.All.Owned == 1 ? "1 μοναδικό" : $"{Data.All.Owned} μοναδικά";
+    private string Physical => $"{Unique} + {Copies(Data.All.Duplicates)}" +
+        (Data.LooseCodes > 0 ? $" + {Data.LooseCodes} χωρίς καταχώριση" : "");
+
+    private (string Label, string Value, string Detail)[] Metrics =>
+    [
+        ("Μοναδικοί αποκτημένοι κωδικοί", $"{Data.All.Owned}",
+            Data.Extras.Total > 0 ? $"{Basic} + {Data.Extras.Owned} Extra" : Basic),
+        ("Φυσικά αντίτυπα", $"{Data.All.Copies}", Physical),
+        ("Διαθέσιμα διπλά", $"{Data.All.Duplicates}",
+            Data.DuplicateCodes == 1 ? "Σε 1 κωδικό" : $"Σε {Data.DuplicateCodes} διαφορετικούς κωδικούς"),
+        ("Κωδικοί με διπλά", $"{Data.DuplicateCodes}",
+            Data.TopCodes.Length == 0 ? "Κανένα διπλό" : $"Μέγιστο ανά κωδικό · {Data.TopCodes[0].Duplicates}"),
+        ("Ολοκληρωμένες ομάδες", $"{Data.CompletedTeams} / {Data.Teams.Length}", Remaining(Data.Teams.Length - Data.CompletedTeams)),
+        ("Ολοκληρωμένες σελίδες", $"{Data.CompletedPages} / {Data.Pages.Length}", Remaining(Data.Pages.Length - Data.CompletedPages))
+    ];
+    private static IEnumerable<StatisticsRow> WithCopies(IEnumerable<StatisticsRow> rows) =>
+        rows.Where(x => x.Duplicates > 0).OrderByDescending(x => x.Duplicates);
+
+    private IEnumerable<StatisticsRow> FilteredTeams
+    {
+        get
+        {
+            var rows = Data.FindTeams(Query).Where(x => Filter == "all" || (Filter == "done") == (x.Missing == 0));
+            return Sort switch
+            {
+                "high" => rows.OrderByDescending(x => x.Percent),
+                "low" => rows.OrderBy(x => x.Percent),
+                "missing" => rows.OrderByDescending(x => x.Missing),
+                _ => rows
+            };
+        }
+    }
+}

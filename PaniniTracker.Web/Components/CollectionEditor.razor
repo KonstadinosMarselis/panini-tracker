@@ -42,24 +42,7 @@
             }
             else if (ActiveTab == "stats")
             {
-                @if (Album.HasExtras)
-                {
-                    <section class="panel">
-                        <h2>Πρόοδος συλλογής</h2>
-                        <StatsTable Rows="EditionStats" Label="Συλλογή" />
-                    </section>
-                }
-                <section class="stats-grid">
-                    <div class="panel">
-                        <h2>Ποσοστό ολοκλήρωσης ανά ομάδα</h2>
-                        <StatsTable Rows="GroupStats" />
-                    </div>
-
-                    <div class="panel">
-                        <h2>Top 5 κοντά στην ολοκλήρωση</h2>
-                        <StatsTable Rows="Top5Stats" />
-                    </div>
-                </section>
+                <StatisticsDashboard Data="@(Statistics ??= Collection.GetStatistics())" Open="OpenStatistics" />
             }
             else
             {
@@ -96,6 +79,10 @@
                         </div>
                     }
                 </div>
+                @if (Scope != null)
+                {
+                    <button class="scope-clear" @onclick="ClearScope" title="Κατάργηση φίλτρου">@Scope.Name ×</button>
+                }
                 <section class="filters @(FiltersVisible ? "expanded" : "")">
                     <div class="search"><TrackerIcon Name="search" />
                         <input type="search" aria-label="Αναζήτηση κωδικού" value="@SearchText"
@@ -172,7 +159,23 @@
     private string Category = "";
     private List<string> Categories = new();
     private List<StickerRow> ExtraRows = new();
-    private List<GroupStatsRow> EditionStats = new();
+    private CollectionStatistics? Statistics;
+    private StatisticsRow? Scope;
+
+    private void OpenStatistics((StatisticsRow Row, string Tab) target)
+    {
+        Scope = target.Row;
+        SearchText = Category = "";
+        SelectedGroup = "ΟΛΑ";
+        ActiveTab = target.Tab;
+        Refresh();
+    }
+
+    private void ClearScope()
+    {
+        Scope = null;
+        Refresh();
+    }
     private string SelectedGroup = "ΟΛΑ";
     private string SortMode = "Σελίδα";
     private string ActiveTab = "missing";
@@ -194,8 +197,6 @@
     private List<StickerRow> OwnedRows = new();
     private List<StickerRow> IgnoredRows = new();
 
-    private List<GroupStatsRow> GroupStats = new();
-    private List<GroupStatsRow> Top5Stats = new();
     private int DuplicateCount, AvailableCount;
 
     protected override async Task OnInitializedAsync()
@@ -421,12 +422,6 @@
         }
     }
 
-    private static GroupStatsRow Stat(string label, CollectionSummary summary) => new()
-    {
-        Group = label, Total = summary.Total, Owned = summary.Owned,
-        Missing = summary.Missing, CompletionPercentage = summary.CompletionPercentage
-    };
-
     private void Refresh(bool keepAllRows = false)
     {
         ExportText = "";
@@ -446,15 +441,6 @@
             Extras = Collection.GetExtraSummary();
             Rare = Collection.GetCategorySummary(StickerEdition.Rare);
             SuperRare = Collection.GetCategorySummary(StickerEdition.SuperRare);
-            EditionStats =
-            [
-                Stat("Βασική συλλογή", Summary),
-                Stat("Toon Stars Standard", Collection.GetCategorySummary(StickerEdition.Standard)),
-                Stat("Rare", Rare),
-                Stat("Super-Rare", SuperRare),
-                Stat("Extra Stickers", Extras),
-                Stat("Συνολική συλλεκτική πρόοδος", Collection.GetCollectorSummary())
-            ];
         }
         MissingRows = Collection.GetMissingRows(SearchText, SelectedGroup, SortMode,
             StickerEdition.IsExtra(Category) ? null : Category);
@@ -464,15 +450,21 @@
         if (!keepAllRows) AllRows = Collection.GetAllRows(SearchText, SelectedGroup, SortMode, Category);
         if (Collection.DuplicateStickers.Any(pair => pair.Value > 0 && !Collection.OwnedStickers.Contains(pair.Key)))
             OwnedRows = AllRows.Where(row => Collection.GetQuantity(row.Code) > 0).ToList();
-        GroupStats = Collection.GetGroupStats();
-        Top5Stats = Collection.GetTop5ClosestGroups();
+        if (Scope != null)
+        {
+            MissingRows.RemoveAll(row => !Scope.Codes.Contains(row.Code));
+            ExtraRows.RemoveAll(row => !Scope.Codes.Contains(row.Code));
+            OwnedRows.RemoveAll(row => !Scope.Codes.Contains(row.Code));
+            AllRows.RemoveAll(row => !Scope.Codes.Contains(row.Code));
+        }
     }
 
     private void RefreshDuplicates()
     {
+        Statistics = null;
         AvailableCount = Collection.DuplicateStickers.Keys.Sum(Collection.AvailableDuplicates);
         var available = Collection.GetDuplicateRows(SearchText, SelectedGroup, SortMode, Category)
-            .Where(row => Collection.AvailableDuplicates(row.Code) > 0).ToList();
+            .Where(row => Collection.AvailableDuplicates(row.Code) > 0 && (Scope == null || Scope.Codes.Contains(row.Code))).ToList();
         DuplicateCount = available.Sum(row => Collection.AvailableDuplicates(row.Code));
         DuplicateCodes = available.Select(row => new StickerRow { Code = row.Code, Page = row.Page }).ToList();
     }
@@ -493,6 +485,7 @@
 
     private void Navigate(string tab)
     {
+        if (Scope != null && tab != MainTab && !(tab == "all" && MainTab == "owned")) ClearScope();
         ExportText = "";
         if (tab == "missing") ShowMissing(Album.HasExtras && (ActiveTab == "extras" || StickerEdition.IsExtra(Category)));
         else ActiveTab = tab;

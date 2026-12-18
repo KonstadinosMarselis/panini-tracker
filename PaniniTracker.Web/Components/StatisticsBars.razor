@@ -1,0 +1,49 @@
+@using PaniniTracker.Core.Services
+@using System.Globalization
+
+<div class="data-bars">
+    @foreach (var row in Rows)
+    {
+        var width = Copies ? 100d * row.Duplicates / Math.Max(1, Maximum) : row.Percent;
+        <div class="data-line">
+            <button class="data-link" @onclick='() => Open.InvokeAsync((row, Copies ? "duplicates" : "all"))'>
+                <span>@row.DisplayName</span>
+                @if (Copies)
+                {
+                    <strong>@row.Duplicates @(row.Duplicates == 1 ? "διπλό" : "διπλά")</strong>
+                }
+                else
+                {
+                    <strong>@row.Owned/@row.Total · @row.Percent.ToString("0.#")%</strong>
+                }
+            </button>
+            @if (!Copies)
+            {
+                @if (row.Missing == 0)
+                {
+                    <span class="complete">✓ Ολοκληρώθηκε</span>
+                }
+                else
+                {
+                    <button class="missing-link" aria-label="@($"Ελλείψεις {row.DisplayName} ({row.Missing})")"
+                            @onclick='() => Open.InvokeAsync((row, Optional ? "extras" : "missing"))'>@(row.Missing == 1 ? "Λείπει" : "Λείπουν") @row.Missing</button>
+                }
+            }
+            <div class="data-track" aria-hidden="true"><i style="width:@(width.ToString(CultureInfo.InvariantCulture))%"></i></div>
+        </div>
+    }
+    @if (!Rows.Any())
+    {
+        <p>Δεν υπάρχουν εγγραφές.</p>
+    }
+</div>
+
+@code {
+    [Parameter] public IEnumerable<StatisticsRow> Rows { get; set; } = [];
+    [Parameter] public bool Optional { get; set; }
+    [Parameter] public bool Copies { get; set; }
+    [Parameter] public EventCallback<(StatisticsRow Row, string Tab)> Open { get; set; }
+    private int Maximum;
+    protected override void OnParametersSet() =>
+        Maximum = Copies ? Rows.Select(row => row.Duplicates).DefaultIfEmpty().Max() : 0;
+}

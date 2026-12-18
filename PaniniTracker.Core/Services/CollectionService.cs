@@ -348,6 +348,16 @@ namespace PaniniTracker.Core.Services
 
             return codes.OrderBy(NaturalSortKey);
         }
+        public CollectionStatistics GetStatistics() => new(album, AllStickers.Select(code =>
+        {
+            var group = GetGroup(code);
+            var category = CategoryOf(code);
+            if (album.Id == AlbumDefinition.Fifa.Id && group == "FWC") category ??= group;
+            return new StatisticsItem(code, group, category, IsExtra(code),
+                StickerPages.GetValueOrDefault(code), OwnedStickers.Contains(code),
+                GetQuantity(code), AvailableDuplicates(code));
+        }));
+
         private string GetGroup(string code)
         {
             if (metadata.TryGetValue(code, out var label) && label.Group != null)
