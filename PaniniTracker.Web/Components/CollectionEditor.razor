@@ -44,11 +44,17 @@
     else if (Ready)
     {
         <section class="workspace panel">
+            @if (TradeType is TradeKind kind)
+            {
+                <TradeListDialog Album="Album" Collection="Collection" Initial="kind" Codes="TradeCodes"
+                    Filters="@TradeFilters" ExtrasOnly="TradeExtras" Closed="() => TradeType = null" />
+            }
             <CollectionNav Active="@MainTab" Selected="Navigate" />
             @if (ActiveTab == "manage")
             {
                 <AlbumManagement Album="Album" AlbumsChanged="AlbumsChanged" BackupSelection="Selection" IgnoredCount="Collection.IgnoredCodes.Count"
-                    ShowIgnored="OpenIgnored" ExportBackup="ExportBackup" ExportMissing="DownloadMissing"
+                    ShowIgnored="OpenIgnored" ExportBackup="ExportBackup" ExportMissing="DownloadMissing" OpenTrade="FromManagement"
+                    HasMissing="HasMissing(false)" HasExtraMissing="HasMissing(true)"
                     ImportBackupFile="ImportBackupFile" ImportOwnedFile="ImportOwnedFile"
                     ImportDuplicatesFile="ImportDuplicatesFile" ImportAlbumFile="ImportAlbumFile">
                     <IgnoredList>
@@ -82,7 +88,10 @@
                         {
                             <h2>Ελλείψεις (@MissingRows.Count)</h2>
                         }
-                        <button class="export" @onclick="ExportMissing" aria-label="Εξαγωγή ελλείψεων"><TrackerIcon Name="download" />Εξαγωγή</button>
+                        <div class="trade-quick">
+                            <button @onclick="FromTab">Εξαγωγή / Αντιγραφή ελλείψεων</button>
+                            <button class="export" disabled="@(!HasMissing(ActiveTab == "extras"))" @onclick="ExportMissing" title="Γρήγορη λήψη όλων των ελλείψεων TXT" aria-label="Γρήγορη λήψη όλων των ελλείψεων TXT"><TrackerIcon Name="download" />TXT</button>
+                        </div>
                     }
                     else if (ActiveTab == "ignored")
                     {
@@ -92,6 +101,7 @@
                     else if (ActiveTab == "duplicates")
                     {
                         <h2>Διαθέσιμα διπλά (@DuplicateCount)</h2>
+                        <button @onclick="FromTab">Εξαγωγή / Αντιγραφή διπλών</button>
                     }
                     else
                     {
@@ -99,6 +109,7 @@
                             <button aria-pressed="@(ActiveTab == "owned" ? "true" : "false")" @onclick='() => Navigate("owned")'>Αποκτημένα (@OwnedRows.Count)</button>
                             <button aria-pressed="@(ActiveTab == "all" ? "true" : "false")" @onclick='() => Navigate("all")'>Όλα (@AllRows.Count)</button>
                         </div>
+                        <button @onclick="FromTab">Εξαγωγή αποκτημένων</button>
                     }
                 </div>
                 @if (Scope != null)
@@ -426,6 +437,30 @@
         SortMode = e.Value?.ToString() ?? "Σελίδα";
         Refresh();
     }
+    private TradeKind? TradeType;
+    private HashSet<string>? TradeCodes;
+    private string TradeFilters = "";
+    private bool? TradeExtras;
+
+    private bool HasMissing(bool extras) => Collection.HasExportableMissing(extras);
+
+    private void FromManagement(TradeKind kind)
+    {
+        TradeType = kind;
+        TradeCodes = null;
+        TradeFilters = "";
+        TradeExtras = null;
+    }
+
+    private void FromTab()
+    {
+        TradeType = MainTab switch { "missing" => TradeKind.Missing, "duplicates" => TradeKind.Duplicates, _ => TradeKind.Owned };
+        TradeExtras = Album.HasExtras && MainTab == "missing" ? ActiveTab == "extras" : null;
+        TradeFilters = string.Join(" · ", new[] { SearchText, SelectedGroup == "ΟΛΑ" ? "" : SelectedGroup, Category, Scope?.Name }
+            .Where(s => !string.IsNullOrWhiteSpace(s)));
+        TradeCodes = TradeFilters.Length == 0 ? null : AllRows.Select(r => r.Code).ToHashSet();
+    }
+
     private Task ExportMissing() => DownloadMissing(ActiveTab == "extras");
 
     private async Task DownloadMissing(bool extras)

@@ -7,6 +7,15 @@
     <title>Panini Tracker</title>
     <base href="/panini-tracker/" />
     <script src="theme.js"></script>
+    <link rel="stylesheet" href="css/trade.css" />
+    <script>
+        window.paniniTrade = {
+            open: dialog => dialog.showModal(),
+            close: dialog => dialog.close(),
+            copy: async text => { await navigator.clipboard.writeText(text); },
+            select: area => { area.focus(); area.select(); }
+        };
+    </script>
     <link rel="stylesheet" href="css/app.css" />
     <link rel="stylesheet" href="css/statistics.css" />
     <link rel="stylesheet" href="css/themes.css" />

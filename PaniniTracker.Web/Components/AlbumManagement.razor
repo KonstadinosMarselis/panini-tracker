@@ -1,4 +1,5 @@
 @using PaniniTracker.Core.Models
+@using PaniniTracker.Core.Services
 
 <HeadContent>
     <link rel="stylesheet" href="css/management.css" />
@@ -55,17 +56,29 @@
 
     <ManagementSection Icon="download" Title="Εξαγωγή λιστών"
                        Description="Λίστες αυτοκόλλητων για προσωπική χρήση και ανταλλαγές.">
-        <div class="management-actions">
-            <ManagementAction Id="missing" Title="Ελλείψεις βασικής συλλογής" ButtonText="Λήψη ελλείψεων TXT"
-                              Download="() => ExportMissing.InvokeAsync(false)">
-                Όλοι οι βασικοί κωδικοί που λείπουν, με τη σελίδα όπου υπάρχει.
+        <div class="management-actions trade-cards">
+            <ManagementAction Id="trade-Missing" Title="Ελλείψεις" ButtonText="Διαμόρφωση λίστας"
+                              Download="() => OpenTrade.InvokeAsync(TradeKind.Missing)">
+                Όσα αναζητάς.
             </ManagementAction>
+            <ManagementAction Id="trade-Duplicates" Title="Διαθέσιμα διπλά" ButtonText="Διαμόρφωση λίστας"
+                              Download="() => OpenTrade.InvokeAsync(TradeKind.Duplicates)">
+                Όσα μπορείς να ανταλλάξεις.
+            </ManagementAction>
+            <ManagementAction Id="trade-Owned" Title="Αποκτημένα" ButtonText="Διαμόρφωση λίστας"
+                              Download="() => OpenTrade.InvokeAsync(TradeKind.Owned)">
+                Η συλλογή σου.
+            </ManagementAction>
+            <ManagementAction Id="trade-Trade" Title="Λίστα ανταλλαγών" ButtonText="Διαμόρφωση λίστας"
+                              Download="() => OpenTrade.InvokeAsync(TradeKind.Trade)">
+                Ψάχνω / Διαθέτω.
+            </ManagementAction>
+        </div>
+        <div class="trade-quick">
+            <button disabled="@(!HasMissing)" @onclick="() => ExportMissing.InvokeAsync(false)">Γρήγορη λήψη ελλείψεων TXT</button>
             @if (Album.HasExtras)
             {
-                <ManagementAction Id="extra" Title="Ελλείψεις Extra" ButtonText="Λήψη Extra TXT"
-                                  Download="() => ExportMissing.InvokeAsync(true)">
-                    Μόνο τα προαιρετικά αυτοκόλλητα που λείπουν.
-                </ManagementAction>
+                <button disabled="@(!HasExtraMissing)" @onclick="() => ExportMissing.InvokeAsync(true)">Λήψη Extra TXT</button>
             }
         </div>
     </ManagementSection>
@@ -100,7 +113,10 @@
     [Parameter] public int IgnoredCount { get; set; }
     [Parameter] public RenderFragment? IgnoredList { get; set; }
     [Parameter] public EventCallback ShowIgnored { get; set; }
+    [Parameter] public bool HasMissing { get; set; }
+    [Parameter] public bool HasExtraMissing { get; set; }
     [Parameter] public EventCallback ExportBackup { get; set; }
+    [Parameter] public EventCallback<TradeKind> OpenTrade { get; set; }
     [Parameter] public EventCallback<bool> ExportMissing { get; set; }
     [Parameter] public EventCallback<InputFileChangeEventArgs> ImportBackupFile { get; set; }
     [Parameter] public EventCallback<InputFileChangeEventArgs> ImportOwnedFile { get; set; }

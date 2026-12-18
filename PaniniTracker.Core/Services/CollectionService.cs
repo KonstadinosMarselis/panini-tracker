@@ -293,9 +293,15 @@ namespace PaniniTracker.Core.Services
 
             return groups;
         }
+        // A legacy copy without an Owned flag still belongs to the collection.
+        private IEnumerable<string> ExportableMissing(bool extras) =>
+            MissingCodes(extras).Where(code => GetQuantity(code) == 0);
+
+        public bool HasExportableMissing(bool extras) => ExportableMissing(extras).Any();
+
         public string ExportMissingText(bool extras = false)
         {
-            var lines = SortCodes(MissingCodes(extras), "Σελίδα")
+            var lines = SortCodes(ExportableMissing(extras), "Σελίδα")
                 .Select(code =>
                 {
                     var page = StickerPages.TryGetValue(code, out var p)
@@ -358,7 +364,7 @@ namespace PaniniTracker.Core.Services
                 GetQuantity(code), AvailableDuplicates(code));
         }));
 
-        private string GetGroup(string code)
+        internal string GetGroup(string code)
         {
             if (metadata.TryGetValue(code, out var label) && label.Group != null)
                 return label.Group;

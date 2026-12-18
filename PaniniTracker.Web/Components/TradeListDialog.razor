@@ -1,0 +1,162 @@
+@using PaniniTracker.Core.Models
+@using PaniniTracker.Core.Services
+@inject IJSRuntime JS
+
+<dialog class="trade" @ref="Panel" aria-labelledby="trade-title" @onclose="Closed">
+    <header>
+        <div><h2 id="trade-title">Εξαγωγή λίστας</h2><small>@Album.Name</small></div>
+        <button type="button" aria-label="Κλείσιμο" @onclick="Close">×</button>
+    </header>
+    <div class="trade-body">
+        <div class="trade-options">
+            <label>Τύπος λίστας
+                <select @bind="Kind" @bind:after="Update">
+                    <option value="Missing">Ελλείψεις</option>
+                    <option value="Duplicates">Διαθέσιμα διπλά</option>
+                    <option value="Owned">Αποκτημένα</option>
+                    <option value="Trade">Λίστα ανταλλαγών</option>
+                </select>
+            </label>
+            @if (Codes != null)
+            {
+                <label>Εύρος
+                    <select @bind="Range" @bind:after="Update">
+                        <option value="all">Ολόκληρη η λίστα</option>
+                        <option value="filters">Ενεργά φίλτρα</option>
+                    </select>
+                </label>
+            }
+            @if (Album.HasExtras)
+            {
+                <fieldset><legend>Περιεχόμενο</legend>
+                    <label><input type="checkbox" @bind="Basic" @bind:after="Update" />Βασικά</label>
+                    <label><input type="checkbox" @bind="Rare" @bind:after="Update" />Rare</label>
+                    <label><input type="checkbox" @bind="Super" @bind:after="Update" />Super-Rare</label>
+                </fieldset>
+            }
+            <label>Ταξινόμηση
+                <select @bind="Sort" @bind:after="Update">
+                    <option value="code">Ανά κωδικό</option><option value="page">Ανά σελίδα</option>
+                </select>
+            </label>
+            @if (!Csv)
+            {
+                <label>Διαχωρισμός
+                    <select @bind="Separator" @bind:after="Update">
+                        <option value="comma">Κόμμα και κενό</option><option value="space">Κενό</option>
+                        <option value="line">Ανά γραμμή</option>
+                    </select>
+                </label>
+                <fieldset><legend>Μορφή TXT</legend>
+                    <label><input type="checkbox" @bind="Title" @bind:after="Update" />Τίτλος άλμπουμ</label>
+                    <label><input type="checkbox" @bind="Group" @bind:after="Update" />Ομαδοποίηση</label>
+                    <label><input type="checkbox" @bind="Quantities" @bind:after="Update" />Ποσότητες</label>
+                    <label><input type="checkbox" @bind="Counts" @bind:after="Update" />Πλήθος κωδικών</label>
+                </fieldset>
+            }
+            else
+            {
+                <small>CSV με UTF-8 BOM και διαχωριστικό «;». Το αρχείο διατηρεί τα αρχικά μηδενικά. Στο Excel εισήγαγε τη στήλη κωδικών ως Κείμενο για να αποφύγεις αυτόματη μετατροπή. Για επαναφορά χρειάζεσαι αντίγραφο JSON.</small>
+            }
+        </div>
+        <div class="trade-preview">
+            <div class="trade-tabs">
+                <strong>Προεπισκόπηση</strong>
+                <button aria-pressed="@(Csv ? "false" : "true")" @onclick="() => Format(false)">TXT</button>
+                <button aria-pressed="@(Csv ? "true" : "false")" @onclick="() => Format(true)">CSV</button>
+            </div>
+            <small>@(Range == "filters" ? "Φίλτρα · " + Filters : "Ολόκληρη η λίστα") · @Categories</small>
+            <strong aria-live="polite">@Result.Count @(Result.Count == 1 ? "μοναδικός κωδικός" : "μοναδικοί κωδικοί")
+                @if (Kind != TradeKind.Missing) { <span> · @Result.Available @(Result.Available == 1 ? "διαθέσιμο διπλό" : "διαθέσιμα διπλά")</span> }
+            </strong>
+            @if (Result.Message != "") { <p role="status">@Result.Message</p> }
+            <textarea @ref="Area" readonly aria-label="Κείμενο προεπισκόπησης" value="@Content"></textarea>
+        </div>
+    </div>
+    <footer>
+        @if (Feedback != "") { <span role="status">@Feedback</span> }
+        <button class="primary" disabled="@(Result.Count == 0)" @onclick="Copy">Αντιγραφή λίστας</button>
+        <button disabled="@(Result.Count == 0)" @onclick="() => Download(false)">Λήψη TXT</button>
+        <button disabled="@(Result.Count == 0)" @onclick="() => Download(true)">Λήψη CSV</button>
+    </footer>
+</dialog>
+
+@code {
+    [Parameter, EditorRequired] public AlbumDefinition Album { get; set; } = default!;
+    [Parameter, EditorRequired] public CollectionService Collection { get; set; } = default!;
+    [Parameter] public TradeKind Initial { get; set; }
+    [Parameter] public HashSet<string>? Codes { get; set; }
+    [Parameter] public string Filters { get; set; } = "";
+    [Parameter] public bool? ExtrasOnly { get; set; }
+    [Parameter] public EventCallback Closed { get; set; }
+
+    private ElementReference Panel, Area;
+    private TradeKind Kind;
+    private bool Basic = true, Rare, Super, Title = true, Group, Quantities = true, Counts = true, Csv;
+    private string Range = "all", Sort = "code", Separator = "comma", Feedback = "";
+    private TradeList Result = default!;
+    private string Content => Csv ? Result.Csv : Result.Text;
+    private string Categories => string.Join(" · ", new[] { Basic ? "Βασικά" : "", Rare ? "Rare" : "", Super ? "Super-Rare" : "" }.Where(x => x != ""));
+
+    protected override void OnInitialized()
+    {
+        Kind = Initial;
+        Basic = ExtrasOnly != true;
+        Rare = Super = Album.HasExtras && ExtrasOnly != false;
+        if (Codes != null) Range = "filters";
+        Update();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender) await JS.InvokeVoidAsync("paniniTrade.open", Panel);
+    }
+
+    private async Task Close() => await JS.InvokeVoidAsync("paniniTrade.close", Panel);
+
+    private void Update()
+    {
+        Feedback = "";
+        var separator = Separator switch { "line" => "\n", "space" => " ", _ => ", " };
+        Result = TradeListService.Create(Album, Collection,
+            new(Kind, Basic, Rare, Super, Title, Group, Quantities, Counts, separator, Sort == "page"),
+            Range == "filters" ? Codes : null);
+    }
+
+    private void Format(bool csv)
+    {
+        Csv = csv;
+        Feedback = "";
+    }
+
+    private async Task Copy()
+    {
+        var content = Content;
+        if (content.Length == 0) return;
+        try
+        {
+            await JS.InvokeVoidAsync("paniniTrade.copy", content);
+            if (Content == content) Feedback = "Η λίστα αντιγράφηκε.";
+        }
+        catch (JSException)
+        {
+            if (Content != content) return;
+            Feedback = "Η αυτόματη αντιγραφή απέτυχε. Αντίγραψε το επιλεγμένο κείμενο χειροκίνητα.";
+            await JS.InvokeVoidAsync("paniniTrade.select", Area);
+        }
+    }
+
+    private async Task Download(bool csv)
+    {
+        if (Result.Count == 0) return;
+        var id = new string(Album.Id.Where(c => char.IsAsciiLetterOrDigit(c) || c == '-').Take(80).ToArray());
+        var name = $"panini_{id}_{Kind.ToString().ToLowerInvariant()}_{DateTime.Now:yyyy-MM-dd}";
+        try
+        {
+            await JS.InvokeVoidAsync("downloadFile", name + (csv ? ".csv" : ".txt"),
+                csv ? "\uFEFF" + Result.Csv : Result.Text, csv ? "text/csv;charset=utf-8" : "text/plain;charset=utf-8");
+            Feedback = "Ξεκίνησε η λήψη.";
+        }
+        catch (JSException) { Feedback = "Η λήψη δεν ξεκίνησε."; }
+    }
+}
