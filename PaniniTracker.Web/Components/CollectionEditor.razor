@@ -37,7 +37,8 @@
     {
         <section class="panel">
             <p>Η επεξεργασία έχει αποκλειστεί. Δεν επιβεβαιώθηκε η αποθήκευση. Κράτησε αντίγραφο της συλλογής στη μνήμη πριν ανανεώσεις τη σελίδα.</p>
-            <button type="button" @onclick="ExportBackup">Λήψη τρέχοντος αντιγράφου ασφαλείας</button>
+            <button type="button" class="primary" @onclick="ExportBackup">Λήψη τρέχοντος αντιγράφου ασφαλείας</button>
+            @if (Storage.Locked) { <MultiAlbumBackup /> }
         </section>
     }
     else if (Ready)
@@ -46,7 +47,7 @@
             <CollectionNav Active="@MainTab" Selected="Navigate" />
             @if (ActiveTab == "manage")
             {
-                <AlbumManagement Album="Album" BackupSelection="Selection" IgnoredCount="Collection.IgnoredCodes.Count"
+                <AlbumManagement Album="Album" AlbumsChanged="AlbumsChanged" BackupSelection="Selection" IgnoredCount="Collection.IgnoredCodes.Count"
                     ShowIgnored="OpenIgnored" ExportBackup="ExportBackup" ExportMissing="DownloadMissing"
                     ImportBackupFile="ImportBackupFile" ImportOwnedFile="ImportOwnedFile"
                     ImportDuplicatesFile="ImportDuplicatesFile" ImportAlbumFile="ImportAlbumFile">
@@ -159,7 +160,20 @@
     private bool Ready;
     private bool CanEdit => Ready && !Disposed && Storage.CanEdit(Album);
     private bool Grid;
-    private readonly CollectionEditQueue Edits = new();
+    [Inject] private CollectionEditQueue Edits { get; set; } = default!;
+
+    private async Task AlbumsChanged(MultiResult result)
+    {
+        if (Disposed) return;
+        if (result.Albums.Contains(Album.Id) && Storage.TryRestoreSnapshot(Album, out var saved))
+        {
+            Collection.LoadData(saved);
+            Scope = null;
+            Refresh();
+        }
+        Grid = await new CollectionViewPreference(JS).IsGridAsync();
+        Message = "";
+    }
     private List<StickerRow> AllRows = new();
     private List<StickerRow> DuplicateCodes = new();
 
@@ -226,7 +240,7 @@
         try
         {
             Grid = await new CollectionViewPreference(JS).IsGridAsync();
-            Collection = await Catalog.OpenAsync(Album.Id);
+            await Edits.RunAsync(async () => Collection = await Catalog.OpenAsync(Album.Id));
             Refresh();
             Ready = true;
         }

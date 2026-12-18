@@ -1,4 +1,4 @@
-﻿using Microsoft.JSInterop;
+using Microsoft.JSInterop;
 using System.Text.Json;
 
 namespace PaniniTracker.Web.Services
@@ -17,6 +17,9 @@ namespace PaniniTracker.Web.Services
 
         public ValueTask<bool> TryWriteAsync(string key, string? expected, string json) =>
             _js.InvokeAsync<bool>("paniniTryWrite", key, expected, json);
+
+        internal ValueTask<bool> RemoveIfCurrentAsync(string key, string expected) =>
+            _js.InvokeAsync<bool>("paniniRemoveIfCurrent", key, expected);
 
         public async Task SaveAsync<T>(string key, T value)
         {

@@ -1,4 +1,4 @@
-﻿@page "/"
+@page "/"
 @using PaniniTracker.Core.Models
 @using PaniniTracker.Web.Services
 @inject AlbumCatalogService Catalog
@@ -62,14 +62,18 @@
             </article>
         }
     </div>
+    <MultiAlbumBackup Changed="RefreshAlbums" />
 </main>
 
 @code {
     private readonly Dictionary<string, CollectionSummary> summaries = new();
     private readonly HashSet<string> errors = new();
 
-    protected override async Task OnInitializedAsync()
+    protected override Task OnInitializedAsync() => RefreshAlbums();
+    private async Task RefreshAlbums()
     {
+        summaries.Clear();
+        errors.Clear();
         foreach (var album in Catalog.Albums.Where(a => a.IsAvailable))
         {
             try { summaries[album.Id] = await Catalog.PreviewAsync(album.Id); }

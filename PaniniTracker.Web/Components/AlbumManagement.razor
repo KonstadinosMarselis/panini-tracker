@@ -35,6 +35,7 @@
                 Επίλεξε αντίγραφο του ίδιου άλμπουμ. Έως 5 MB. Δες πρώτα τη σύγκριση και επιβεβαίωσε την αντικατάσταση.
             </ManagementAction>
         </div>
+        <MultiAlbumBackup Editing="@Album.Id" Changed="AlbumsChanged" />
     </ManagementSection>
 
     <ManagementSection Icon="upload" Title="Μαζική εισαγωγή" InitiallyOpen="true"
@@ -94,6 +95,7 @@
 
 @code {
     [Parameter, EditorRequired] public AlbumDefinition Album { get; set; } = default!;
+    [Parameter] public EventCallback<PaniniTracker.Web.Services.MultiResult> AlbumsChanged { get; set; }
     [Parameter] public int BackupSelection { get; set; }
     [Parameter] public int IgnoredCount { get; set; }
     [Parameter] public RenderFragment? IgnoredList { get; set; }

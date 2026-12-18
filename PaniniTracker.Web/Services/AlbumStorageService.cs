@@ -7,7 +7,7 @@ namespace PaniniTracker.Web.Services;
 
 public sealed partial class AlbumStorageService(BrowserStorageService browser)
 {
-    private const string LegacyKey = "panini_save";
+    internal const string LegacyKey = "panini_save";
     private readonly Dictionary<string, string?> snapshots = new();
     private static readonly Lazy<Dictionary<string, int>> FifaPages = new(ReadFifaPages);
     private static readonly JsonSerializerOptions Options = new()
@@ -15,11 +15,16 @@ public sealed partial class AlbumStorageService(BrowserStorageService browser)
         UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow
     };
 
-    private static string Key(AlbumDefinition album)
+    internal static string Key(AlbumDefinition album)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(album.Id);
         return $"{LegacyKey}_{album.Id}";
     }
+
+    internal bool Locked { get; set; }
+    internal bool MatchesEditor(AlbumDefinition album, string? value) =>
+        snapshots.TryGetValue(Key(album), out var expected) && expected == value;
+    internal void Remember(AlbumDefinition album, string json) => snapshots[Key(album)] = json;
 
     private static Dictionary<string, int> ReadFifaPages()
     {
@@ -40,6 +45,7 @@ public sealed partial class AlbumStorageService(BrowserStorageService browser)
 
     public async Task<SaveData?> LoadAsync(AlbumDefinition album)
     {
+        if (Locked) throw new InvalidDataException("Η επεξεργασία έχει αποκλειστεί. Κατέβασε το αντίγραφο ανάκτησης πριν ανανεώσεις.");
         var key = Key(album);
         snapshots.Remove(key);
         var raw = await browser.ReadRawAsync(key);
@@ -81,6 +87,7 @@ public sealed partial class AlbumStorageService(BrowserStorageService browser)
 
     private async Task WriteAsync(AlbumDefinition album, SaveData data, string? expected)
     {
+        if (Locked) throw new InvalidDataException("Η επεξεργασία έχει αποκλειστεί. Κατέβασε το αντίγραφο ανάκτησης πριν ανανεώσεις.");
         var key = Key(album);
         var json = ExportBackup(album, data);
         if (!await browser.TryWriteAsync(key, expected, json))

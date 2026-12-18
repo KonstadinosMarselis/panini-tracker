@@ -1,0 +1,54 @@
+.multi-tools, .multi-dialog label, .multi-selection, .multi-dialog footer div, .multi-file {
+    display:flex; align-items:center; gap:10px;
+}
+.multi-tools { flex-wrap:wrap; }
+.library .multi-tools { margin-top:24px; }
+.multi-tools > :is(button,label) { flex:1 1 270px; }
+.multi-tools p { width:100%; overflow-wrap:anywhere; }
+.multi-file {
+    position:relative; overflow:hidden; min-height:44px; padding:9px 12px; font-size:14px;
+    font-weight:650; border:1px solid var(--border); border-radius:10px;
+    background:var(--button); justify-content:center; text-align:center;
+}
+.multi-file input { position:absolute; inset:0; width:100%; height:100%; opacity:0; cursor:pointer; }
+.multi-file:hover { background:var(--button-hover); }
+.multi-file:focus-within { outline:2px solid var(--focus); outline-offset:2px; }
+.multi-dialog {
+    background:var(--surface); color:var(--text); border:1px solid var(--border); border-radius:18px;
+    padding:0; width:min(94vw,640px); max-width:94vw; max-height:93dvh; overflow-wrap:anywhere;
+    font-size:14px; line-height:1.45;
+}
+.multi-dialog[open] { display:flex; flex-direction:column; }
+.multi-dialog::backdrop { background:color-mix(in srgb,var(--surface-inset) 78%,transparent); }
+.multi-dialog header, .multi-dialog footer, .multi-scroll { padding:14px 18px; }
+.multi-dialog header { border-bottom:1px solid var(--border); }
+.multi-dialog h2 { font-size:20px; margin:0 0 6px; }
+.multi-dialog small { display:block; font-size:13px; color:var(--muted); }
+.multi-dialog .multi-warn, .multi-tools [role=alert] { color:var(--warning); }
+.multi-selection { justify-content:space-between; margin-top:6px; }
+.multi-scroll { overflow-y:auto; overscroll-behavior:contain; }
+.multi-scroll:focus-visible { outline-offset:-3px; }
+.multi-dialog article { padding:12px; border:1px solid var(--border); background:var(--surface-inset); border-radius:12px; margin-bottom:10px; }
+.multi-dialog article:has(input:checked) { border-color:var(--primary); }
+.multi-dialog label { cursor:pointer; min-height:42px; }
+.multi-dialog img { width:54px; height:72px; object-fit:contain; flex:none; }
+.multi-dialog input[type=checkbox] { width:20px; height:20px; flex:none; min-height:0; accent-color:var(--primary); }
+.multi-dialog summary { cursor:pointer; padding:7px 0; font-weight:650; }
+.multi-dialog p { margin:6px 0; }
+.multi-dialog details p, .multi-summary { max-height:86px; overflow:auto; }
+.multi-dialog table { table-layout:fixed; }
+.multi-dialog :is(th,td) { padding:5px; font-size:13px; }
+.multi-dialog :is(th,td):not(:first-child) { width:21%; text-align:right; }
+.multi-dialog footer { background:var(--surface-inset); border-top:1px solid var(--border); }
+.multi-dialog footer div { margin-top:10px; justify-content:flex-end; }
+.multi-dialog .multi-before { width:100%; }
+.multi-dialog [role=status] { color:var(--primary); }
+@media(max-width:520px) {
+    .multi-dialog header, .multi-dialog footer, .multi-scroll, .multi-dialog article { padding:9px; }
+    .multi-dialog h2 { font-size:17px; }
+    .multi-dialog img { width:34px; height:48px; }
+    .multi-dialog label { font-size:13px; gap:7px; }
+    .multi-dialog footer button { padding-inline:6px; flex:1; }
+    .multi-dialog :is(th,td) { padding:4px 2px; }
+}
+@media(max-height:540px) { .multi-dialog[open] { display:block; overflow:auto; } }

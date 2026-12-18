@@ -9,7 +9,7 @@ namespace PaniniTracker.Web.Services;
 
 public sealed partial class AlbumStorageService
 {
-    public bool CanEdit(AlbumDefinition album) => snapshots.ContainsKey(Key(album));
+    public bool CanEdit(AlbumDefinition album) => !Locked && snapshots.ContainsKey(Key(album));
 
     public const int BackupLimit = 5 * 1024 * 1024;
     private const int EntryLimit = 100_000;
@@ -17,7 +17,7 @@ public sealed partial class AlbumStorageService
     public static string BackupName(AlbumDefinition album, DateTime localTime) =>
         $"panini_{Regex.Replace(album.Id, "[^a-zA-Z0-9_-]", "_")}_{localTime:yyyy-MM-dd_HHmmss}.json";
 
-    private static void CheckStructure(JsonElement value)
+    internal static void CheckStructure(JsonElement value)
     {
         if (value.ValueKind == JsonValueKind.Array)
         {
@@ -45,6 +45,11 @@ public sealed partial class AlbumStorageService
     {
         if (!snapshots.TryGetValue(Key(album), out var expected))
             throw new InvalidDataException("Η συλλογή δεν φορτώθηκε. Ανανέωσε τη σελίδα.");
+        return InspectBackup(album, current, json, fileName, expected);
+    }
+
+    internal BackupPreview InspectBackup(AlbumDefinition album, CollectionService current, string json, string fileName, string? expected)
+    {
         if (string.IsNullOrWhiteSpace(json)) throw new InvalidDataException("Το αρχείο είναι κενό.");
         if (Encoding.UTF8.GetByteCount(json) > BackupLimit)
             throw new InvalidDataException("Το αντίγραφο υπερβαίνει τα 5 MB.");
@@ -53,6 +58,8 @@ public sealed partial class AlbumStorageService
             using var doc = JsonDocument.Parse(json, new JsonDocumentOptions { MaxDepth = 16 });
             var root = doc.RootElement;
             if (root.ValueKind != JsonValueKind.Object) throw new JsonException();
+            if (root.TryGetProperty("Albums", out _) || root.TryGetProperty("FileType", out _))
+                throw new InvalidDataException("Για ενιαίο αντίγραφο επίλεξε «Επαναφορά πολλαπλών άλμπουμ».");
             CheckStructure(root);
             int? version = null;
             if (root.TryGetProperty("Data", out _))
@@ -88,7 +95,7 @@ public sealed partial class AlbumStorageService
     public async Task<SaveData> RestoreAsync(AlbumDefinition album, CollectionService current, BackupPreview preview)
     {
         var key = Key(album);
-        if (!preview.Consume() || album.Id != preview.AlbumId ||
+        if (Locked || !preview.Consume() || album.Id != preview.AlbumId ||
             !snapshots.TryGetValue(key, out var expected) || expected != preview.Expected ||
             preview.Original != ExportBackup(album, current.GetSaveData()))
             throw new InvalidDataException("Η συλλογή άλλαξε ή η προεπισκόπηση έληξε. Επίλεξε ξανά το αρχείο για νέα σύγκριση.");

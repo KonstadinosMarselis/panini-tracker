@@ -1,0 +1,267 @@
+@using PaniniTracker.Web.Services
+@inject MultiAlbumBackupService Backups
+@inject IJSRuntime JS
+@implements IAsyncDisposable
+
+<link rel="stylesheet" href="css/multi-backup.css" />
+<section class="multi-tools" aria-label="Αντίγραφα πολλαπλών άλμπουμ">
+    @if (Backups.LockReason != null)
+    {
+        <p role="alert">@Backups.LockReason</p>
+        @if (Backups.Recovery != null)
+        {
+            <button @onclick="Recover"><TrackerIcon Name="download" />Λήψη αντιγράφου ανάκτησης</button>
+        }
+        else
+        {
+            <p>Δεν υπήρχαν αποθηκευμένες συλλογές για αντίγραφο ανάκτησης.</p>
+        }
+    }
+    else
+    {
+        <button class="multi-export" disabled="@Busy" @onclick="StartExport"><TrackerIcon Name="download" />Ενιαίο αντίγραφο ασφαλείας</button>
+        <label class="multi-file">
+            <TrackerIcon Name="upload" />Επαναφορά πολλαπλών άλμπουμ
+            <InputFile @key="Picker" disabled="@Busy" aria-label="Επαναφορά πολλαπλών άλμπουμ" OnChange="StartImport" />
+        </label>
+    }
+    @if (Info.Length > 0 && Plan == null)
+    {
+        <p role="status">@Info</p>
+    }
+</section>
+
+<dialog class="multi-dialog" @ref="Panel" aria-labelledby="multi-title" aria-busy="@(Busy ? "true" : "false")" @onclose="Cancel">
+@if (Plan != null)
+{
+    <header>
+        <h2 id="multi-title" tabindex="-1" autofocus>@(Importing ? "Επαναφορά πολλαπλών άλμπουμ" : "Ενιαίο αντίγραφο ασφαλείας")</h2>
+        @if (Plan.Created is DateTimeOffset date)
+        {
+            <small>@Filename · @date.ToLocalTime().ToString("dd/MM/yyyy HH:mm") · Έκδοση @MultiAlbumBackupService.Version</small>
+        }
+        <div class="multi-selection">
+            <span>Επιλεγμένα @Selected.Count / @Plan.Rows.Count</span>
+            <button disabled="@Busy" @onclick="ToggleAll">@(AllSelected ? "Αποεπιλογή" : "Επιλογή όλων")</button>
+        </div>
+    </header>
+    <div class="multi-scroll" tabindex="0" role="region" aria-label="Επιλογές άλμπουμ">
+        @foreach (var row in Plan.Rows)
+        {
+            <article>
+                <label>
+                    <input type="checkbox" checked="@Selected.Contains(row.Id)" disabled="@(!row.Valid || Busy)"
+                           @onchange="() => Toggle(row.Id)" />
+                    @if (row.Album?.CoverPath is string path)
+                    {
+                        <img src="@path" alt="" />
+                    }
+                    <span><strong>@row.Name</strong>
+                        @if (!row.Valid)
+                        {
+                            <small class="multi-warn">@row.Error</small>
+                        }
+                        else if (row.Preview is { } p)
+                        {
+                            <small>✓ Έγκυρο · @(Importing && !row.Exists ? "Νέα συλλογή" : Importing ? "Αντικατάσταση" : "Αποθηκευμένη συλλογή")</small>
+                            <small>Βασικά @p.Metrics[1].Incoming / @p.Metrics[0].Incoming · @p.Metrics[3].Incoming
+                            @if (row.Album!.HasExtras) { <span> · Extra @p.Metrics[9].Incoming</span> }</small>
+                            @if (Importing && row.Exists)
+                            {
+                                <small>Πρόοδος @p.Metrics[3].Current → @p.Metrics[3].Incoming · Διπλά @p.Metrics[6].Current → @p.Metrics[6].Incoming</small>
+                            }
+                        }
+                    </span>
+                </label>
+                @if (Importing && row.Valid && row.Preview is { } comparison)
+                {
+                    @if (comparison.Expanded) { <p>Η λίστα FIFA επεκτείνεται από 979 σε 991 με 12 Coca-Cola.</p> }
+                    <details>
+                        <summary>Σύγκριση @if (row.Exists && comparison.Warnings.Count > 0) { <span class="multi-warn"> · Προειδοποιήσεις (@comparison.Warnings.Count)</span> }</summary>
+                        <table>
+                            <thead><tr><th>Μέτρηση</th><th>Τώρα</th><th>Μετά</th></tr></thead>
+                            <tbody>
+                                @foreach (var m in comparison.Metrics)
+                                {
+                                    <tr><td>@m.Label</td><td>@(row.Exists ? m.Current : "—")</td><td>@m.Incoming</td></tr>
+                                }
+                            </tbody>
+                        </table>
+                        @foreach (var warning in comparison.Warnings)
+                        {
+                            <details><summary>@warning.Title (@warning.Details.Length)</summary>
+                                <p tabindex="0">@string.Join(" · ", warning.Details)</p>
+                            </details>
+                        }
+                    </details>
+                }
+            </article>
+        }
+        @if (!Importing)
+        {
+            <label><input type="checkbox" disabled="@Busy" @bind="IncludeSettings" />Συμπερίληψη ρυθμίσεων εμφάνισης</label>
+        }
+        else
+        {
+            @if (Plan.Appearance?.Theme is string t)
+            {
+                <label><input type="checkbox" disabled="@Busy" @bind="ApplyTheme" @bind:after="ResetConsent" />Εφαρμογή θέματος · @t</label>
+            }
+            @if (Plan.Appearance?.View is string v)
+            {
+                <label><input type="checkbox" disabled="@Busy" @bind="ApplyView" @bind:after="ResetConsent" />Εφαρμογή προβολής · @(v == "grid" ? "Πλέγμα" : "Λίστα")</label>
+            }
+            @if (Chosen.Any(r => r.Exists))
+            {
+                <p>Πριν την αντικατάσταση συνιστάται η λήψη αντιγράφου. Μην κλείσεις τον browser κατά την επαναφορά.</p>
+                <button class="multi-before" disabled="@Busy" @onclick="Download"><TrackerIcon Name="download" />Λήψη τρέχοντος ενιαίου αντιγράφου</button>
+            }
+        }
+    </div>
+    <footer>
+        @if (Importing)
+        {
+            <p class="multi-summary">@string.Join(" · ", Chosen.Select(r => $"{(r.Exists ? "Αντικατάσταση" : "Δημιουργία")} — {r.Name}"))</p>
+            <label><input type="checkbox" disabled="@(Busy || Selected.Count == 0)" @bind="Accepted" />
+                Κατανοώ ότι τα υπάρχοντα δεδομένα των επιλεγμένων άλμπουμ θα αντικατασταθούν.</label>
+        }
+        @if (Info.Length > 0) { <p role="status">@Info</p> }
+        <div>
+            <button disabled="@Busy" @onclick="Cancel">Ακύρωση</button>
+            <button class="primary" disabled="@(Busy || Selected.Count == 0 || (Importing && !Accepted))"
+                    @onclick="Submit">@(Importing ? "Επαναφορά" : "Λήψη JSON")</button>
+        </div>
+    </footer>
+}
+</dialog>
+
+@code {
+    [Parameter] public string? Editing { get; set; }
+    [Parameter] public EventCallback<MultiResult> Changed { get; set; }
+    private ElementReference Panel;
+    private MultiPreview? Plan;
+    private IJSObjectReference? module;
+    private readonly HashSet<string> Selected = new();
+    private bool Busy, Accepted, IncludeSettings, ApplyTheme, ApplyView, Disposed, Show;
+    private int Picker;
+    private string Info = "", Filename = "";
+    private bool Importing => Plan?.Created != null;
+    private IEnumerable<AlbumChoice> Chosen => Plan!.Rows.Where(r => Selected.Contains(r.Id));
+    private bool AllSelected => Selected.Count > 0 && Plan!.Rows.Where(r => r.Valid).All(r => Selected.Contains(r.Id));
+    private void ResetConsent() => Accepted = false;
+    private void Toggle(string id)
+    {
+        if (!Selected.Add(id)) Selected.Remove(id);
+        ResetConsent();
+    }
+    private void ToggleAll()
+    {
+        if (AllSelected) Selected.Clear();
+        else Selected.UnionWith(Plan!.Rows.Where(r => r.Valid).Select(r => r.Id));
+        ResetConsent();
+    }
+
+    private Task StartExport() => Start(null);
+    private Task StartImport(InputFileChangeEventArgs e) => Start(e.File);
+    private async Task Start(IBrowserFile? file)
+    {
+        if (Busy || Plan != null) return;
+        Busy = true;
+        Accepted = IncludeSettings = ApplyTheme = ApplyView = false;
+        Selected.Clear();
+        Info = "";
+        try
+        {
+            if (file == null)
+            {
+                Plan = await Backups.ListAsync(Editing);
+                ToggleAll();
+            }
+            else
+            {
+                Filename = file.Name;
+                if (file.Size > MultiAlbumBackupService.Limit)
+                    throw new InvalidDataException("Το ενιαίο αντίγραφο υπερβαίνει τα 10 MB.");
+                await using var stream = file.OpenReadStream(MultiAlbumBackupService.Limit);
+                using var reader = new StreamReader(stream, new System.Text.UTF8Encoding(false, true));
+                Plan = await Backups.PreviewAsync(await reader.ReadToEndAsync(), Editing);
+            }
+            Show = true;
+        }
+        catch (Exception ex) { Info = Error(ex); }
+        finally { Busy = false; Picker++; }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!Show || Disposed) return;
+        Show = false;
+        module ??= await JS.InvokeAsync<IJSObjectReference>("import", "./multi-backup.js");
+        await module.InvokeVoidAsync("open", Panel);
+    }
+
+    private async Task Cancel()
+    {
+        if (Busy || Plan == null) return;
+        Plan.Cancel();
+        Plan = null;
+        Info = "";
+        await Close();
+    }
+
+    private async Task Close()
+    {
+        if (module != null && !Disposed) await module.InvokeVoidAsync("close", Panel);
+    }
+
+    private static string Error(Exception ex) => ex is InvalidDataException ? ex.Message :
+        "Η ενέργεια δεν ολοκληρώθηκε. Έλεγξε το αρχείο και την τοπική αποθήκευση.";
+
+    private async Task Save(string scope, string json)
+    {
+        await JS.InvokeVoidAsync("downloadFile", MultiAlbumBackupService.Filename(scope), json, "application/json");
+        Info = "Ξεκίνησε η λήψη του ενιαίου αντιγράφου.";
+    }
+
+    private async Task Recover()
+    {
+        try { await Save("recovery", Backups.Recovery!); }
+        catch (Exception ex) { Info = Error(ex); }
+    }
+
+    private async Task Download()
+    {
+        if (Busy || Selected.Count == 0) return;
+        Busy = true;
+        try
+        {
+            var json = await Backups.ExportAsync(Plan!, Selected, !Importing && IncludeSettings);
+            await Save(Importing ? "before-restore" : AllSelected ? "all-albums" : "selected-albums", json);
+            if (!Importing) { Plan = null; await Close(); }
+        }
+        catch (Exception ex) { Info = Error(ex); }
+        finally { Busy = false; }
+    }
+
+    private async Task Submit()
+    {
+        if (!Importing) { await Download(); return; }
+        if (Busy || !Accepted || Plan == null || Selected.Count == 0) return;
+        Busy = true;
+        try
+        {
+            var result = await Backups.RestoreAsync(Plan, Selected, ApplyTheme, ApplyView, () => !Disposed);
+            Info = $"Η επαναφορά ολοκληρώθηκε για {string.Join(", ", Chosen.Select(r => r.Name))}. {result.PreferenceError}";
+            await Changed.InvokeAsync(result);
+        }
+        catch (Exception ex) { Info = Error(ex); }
+        finally { Busy = false; Plan = null; await Close(); }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        Disposed = true;
+        Plan?.Cancel();
+        if (module != null) await module.DisposeAsync();
+    }
+}

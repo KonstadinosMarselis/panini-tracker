@@ -10,6 +10,9 @@ builder.RootComponents.Add<App>("#app");
 builder.RootComponents.Add<HeadOutlet>("head::after");
 
 builder.Services.AddScoped<ThemeService>();
+builder.Services.AddScoped<CollectionViewPreference>();
+builder.Services.AddScoped<CollectionEditQueue>();
+builder.Services.AddScoped<MultiAlbumBackupService>();
 builder.Services.AddScoped<AlbumCatalogService>();
 builder.Services.AddScoped<BrowserStorageService>();
 builder.Services.AddScoped<AlbumStorageService>();

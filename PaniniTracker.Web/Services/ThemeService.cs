@@ -1,4 +1,4 @@
-﻿using Microsoft.JSInterop;
+using Microsoft.JSInterop;
 
 namespace PaniniTracker.Web.Services;
 
@@ -12,6 +12,12 @@ public sealed class ThemeService(IJSRuntime js)
     public bool Saved { get; private set; } = true;
 
     private static string Validated(string? id) => id != null && Options.Contains(id) ? id : Default;
+
+    public async Task<string?> StoredAsync()
+    {
+        var value = await js.InvokeAsync<string?>("localStorage.getItem", "panini_theme");
+        return value != null && Options.Contains(value) ? value : null;
+    }
 
     public async Task InitializeAsync() =>
         Current = Validated(await js.InvokeAsync<string?>("paniniTheme.current"));
