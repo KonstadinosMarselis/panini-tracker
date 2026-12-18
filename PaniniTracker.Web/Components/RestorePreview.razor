@@ -1,0 +1,95 @@
+@using PaniniTracker.Web.Services
+@inject IJSRuntime JS
+@implements IAsyncDisposable
+
+<dialog class="restore-preview" @ref="Panel" aria-labelledby="restore-title" @onclose="Cancel">
+    <header>
+        <h2 id="restore-title" tabindex="-1" autofocus>Προεπισκόπηση επαναφοράς</h2>
+        <strong>@Preview.AlbumName</strong>
+    </header>
+    <div class="restore-content" tabindex="0" role="region" aria-label="Σύγκριση συλλογών">
+        <p class="valid-backup">✓ Έγκυρο αντίγραφο · @(Preview.Version is int v ? $"Έκδοση {v}" : "Παλαιά μορφή FIFA χωρίς έκδοση")</p>
+        <p class="backup-name">@Preview.FileName</p>
+        @if (Preview.Expanded)
+        {
+            <p class="migration">Η λίστα FIFA επεκτάθηκε από 979 σε 991 κωδικούς για την προεπισκόπηση. Θα προστεθούν τα 12 Coca-Cola στη σελίδα 112.</p>
+        }
+        @if (Preview.Warnings.Count > 0)
+        {
+            <button type="button" class="warning-link" @onclick="ShowWarnings">
+                Προειδοποιήσεις (@Preview.Warnings.Count) · Δες τις αλλαγές ↓
+            </button>
+        }
+        <table aria-label="Σύγκριση πριν και μετά">
+            <thead><tr><th>Μέτρηση</th><th>Τώρα</th><th>Μετά</th></tr></thead>
+            <tbody>
+                @foreach (var metric in Preview.Metrics)
+                {
+                    <tr><td>@metric.Label</td><td>@metric.Current</td><td>@metric.Incoming</td></tr>
+                }
+            </tbody>
+        </table>
+        @if (Preview.Warnings.Count > 0)
+        {
+            <h3 tabindex="-1" @ref="Warnings">Προσοχή στις αλλαγές</h3>
+            @foreach (var warning in Preview.Warnings)
+            {
+                <details>
+                    <summary>@warning.Title (@warning.Details.Length)</summary>
+                    <p tabindex="0">@string.Join(" · ", warning.Details)</p>
+                </details>
+            }
+        }
+        <p>Πριν την αντικατάσταση, συνιστούμε να κρατήσεις αντίγραφο της τρέχουσας συλλογής.</p>
+        <button class="save-current" disabled="@Busy" @onclick="Export"><TrackerIcon Name="download" />Λήψη τρέχοντος αντιγράφου ασφαλείας</button>
+        @if (Feedback.Length > 0)
+        {
+            <p role="status">@Feedback</p>
+        }
+    </div>
+    <footer>
+        <label><input type="checkbox" disabled="@Busy" @bind="Accepted" />
+            Κατανοώ ότι τα υπάρχοντα δεδομένα του ενεργού άλμπουμ θα αντικατασταθούν.</label>
+        <div>
+            <button disabled="@Busy" @onclick="Cancel">Ακύρωση</button>
+            <button class="primary" disabled="@(!Accepted || Busy)" @onclick="Confirm">Επαναφορά</button>
+        </div>
+    </footer>
+</dialog>
+
+@code {
+    [Parameter, EditorRequired] public BackupPreview Preview { get; set; } = default!;
+    [Parameter] public EventCallback<BackupPreview> OnConfirm { get; set; }
+    [Parameter] public EventCallback OnCancel { get; set; }
+    [Parameter] public EventCallback Export { get; set; }
+    [Parameter] public string Feedback { get; set; } = "";
+    private bool Accepted, Busy;
+    private ElementReference Panel, Warnings;
+    private async Task ShowWarnings() => await Warnings.FocusAsync();
+    private IJSObjectReference? module;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        module = await JS.InvokeAsync<IJSObjectReference>("import", "./restore.js");
+        await module.InvokeVoidAsync("open", Panel);
+    }
+
+    private async Task Confirm()
+    {
+        if (!Accepted || Busy) return;
+        Busy = true;
+        await OnConfirm.InvokeAsync(Preview);
+    }
+
+    private Task Cancel() => Busy ? Task.CompletedTask : OnCancel.InvokeAsync();
+
+    public async ValueTask DisposeAsync()
+    {
+        if (module != null)
+        {
+            await module.InvokeVoidAsync("focusPicker");
+            await module.DisposeAsync();
+        }
+    }
+}

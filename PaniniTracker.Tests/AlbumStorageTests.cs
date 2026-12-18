@@ -7,7 +7,7 @@ using Xunit;
 
 namespace PaniniTracker.Tests;
 
-public class AlbumStorageTests
+public partial class AlbumStorageTests
 {
     private const string Old = "panini_save";
     private const string Key = "panini_save_fifa-world-cup-2026";
@@ -517,7 +517,7 @@ public class AlbumStorageTests
     private sealed class MemoryJs : IJSRuntime
     {
         public Dictionary<string, string> Items { get; } = new();
-        public bool Fail, Mismatch;
+        public bool Fail, Mismatch, FailNextRead;
         public int Writes;
 
         public ValueTask<T> InvokeAsync<T>(string identifier, CancellationToken token, object?[]? args)
@@ -527,6 +527,11 @@ public class AlbumStorageTests
         {
             var key = (string)args![0]!;
             var current = Items.GetValueOrDefault(key);
+            if (identifier == "localStorage.getItem" && FailNextRead)
+            {
+                FailNextRead = false;
+                throw new JSException("Read unavailable");
+            }
             if (identifier == "localStorage.getItem")
                 return ValueTask.FromResult((T)(object)(Mismatch && Writes > 0 ? "{}" : current)!);
             if (identifier == "localStorage.setItem")

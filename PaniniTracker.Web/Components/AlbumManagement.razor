@@ -2,6 +2,7 @@
 
 <HeadContent>
     <link rel="stylesheet" href="css/management.css" />
+    <link rel="stylesheet" href="css/restore.css" />
 </HeadContent>
 
 <section class="management" aria-labelledby="management-title">
@@ -30,8 +31,8 @@
             <ManagementAction Id="backup" Title="Αποθήκευση αντιγράφου" ButtonText="Λήψη JSON" Primary="true" Download="ExportBackup">
                 Κατέβασε τη συλλογή αυτού του άλμπουμ σε αρχείο JSON.
             </ManagementAction>
-            <ManagementAction Id="ImportBackupFile" Title="Εισαγωγή αντιγράφου JSON" Import="ImportBackupFile">
-                Επίλεξε αντίγραφο του ίδιου άλμπουμ. Η αντικατάσταση γίνεται μετά από επιβεβαίωση.
+            <ManagementAction @key="BackupSelection" Id="ImportBackupFile" Title="Εισαγωγή αντιγράφου JSON" Import="ImportBackupFile">
+                Επίλεξε αντίγραφο του ίδιου άλμπουμ. Έως 5 MB. Δες πρώτα τη σύγκριση και επιβεβαίωσε την αντικατάσταση.
             </ManagementAction>
         </div>
     </ManagementSection>
@@ -93,6 +94,7 @@
 
 @code {
     [Parameter, EditorRequired] public AlbumDefinition Album { get; set; } = default!;
+    [Parameter] public int BackupSelection { get; set; }
     [Parameter] public int IgnoredCount { get; set; }
     [Parameter] public RenderFragment? IgnoredList { get; set; }
     [Parameter] public EventCallback ShowIgnored { get; set; }

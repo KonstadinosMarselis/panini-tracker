@@ -1,11 +1,11 @@
-﻿using System.Text.Json;
+using System.Text.Json;
 using System.Text.Json.Serialization;
 using PaniniTracker.Core.Models;
 using PaniniTracker.Core.Services;
 
 namespace PaniniTracker.Web.Services;
 
-public sealed class AlbumStorageService(BrowserStorageService browser)
+public sealed partial class AlbumStorageService(BrowserStorageService browser)
 {
     private const string LegacyKey = "panini_save";
     private readonly Dictionary<string, string?> snapshots = new();

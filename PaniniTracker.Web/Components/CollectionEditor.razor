@@ -1,6 +1,7 @@
 @using PaniniTracker.Core.Models
 @using PaniniTracker.Core.Services
 @using PaniniTracker.Web.Services
+@implements IDisposable
 @inject AlbumCatalogService Catalog
 @inject AlbumStorageService Storage
 @inject IJSRuntime JS
@@ -13,8 +14,11 @@
     {
         <CollectionDashboard Album="Album" Summary="Summary" Duplicates="AvailableCount"
                              Extras="Extras" Rare="Rare" SuperRare="SuperRare" />
-        <QuickEntry @bind-Value="InputText" Example="@Album.InputExample"
-                    OnAdd="AddOwned" OnRemove="RemoveOwned" OnClear="ClearInput" />
+        @if (CanEdit)
+        {
+            <QuickEntry @bind-Value="InputText" Example="@Album.InputExample"
+                        OnAdd="AddOwned" OnRemove="RemoveOwned" OnClear="ClearInput" />
+        }
     }
     else
     {
@@ -29,13 +33,20 @@
         </div>
     }
 
-    @if (Ready)
+    @if (Ready && !CanEdit)
+    {
+        <section class="panel">
+            <p>Η επεξεργασία έχει αποκλειστεί. Δεν επιβεβαιώθηκε η αποθήκευση. Κράτησε αντίγραφο της συλλογής στη μνήμη πριν ανανεώσεις τη σελίδα.</p>
+            <button type="button" @onclick="ExportBackup">Λήψη τρέχοντος αντιγράφου ασφαλείας</button>
+        </section>
+    }
+    else if (Ready)
     {
         <section class="workspace panel">
             <CollectionNav Active="@MainTab" Selected="Navigate" />
             @if (ActiveTab == "manage")
             {
-                <AlbumManagement Album="Album" IgnoredCount="Collection.IgnoredCodes.Count"
+                <AlbumManagement Album="Album" BackupSelection="Selection" IgnoredCount="Collection.IgnoredCodes.Count"
                     ShowIgnored="OpenIgnored" ExportBackup="ExportBackup" ExportMissing="DownloadMissing"
                     ImportBackupFile="ImportBackupFile" ImportOwnedFile="ImportOwnedFile"
                     ImportDuplicatesFile="ImportDuplicatesFile" ImportAlbumFile="ImportAlbumFile">
@@ -44,6 +55,11 @@
                                       ReadOnly="true" SortMode="@SortMode" />
                     </IgnoredList>
                 </AlbumManagement>
+                @if (Pending != null)
+                {
+                    <RestorePreview @key="Pending" Preview="Pending" OnCancel="CancelRestore"
+                                    OnConfirm="Restore" Export="ExportBackup" Feedback="@Message" />
+                }
             }
             else if (ActiveTab == "stats")
             {
@@ -141,6 +157,7 @@
     [Parameter, EditorRequired] public AlbumDefinition Album { get; set; } = default!;
     private CollectionService Collection = default!;
     private bool Ready;
+    private bool CanEdit => Ready && !Disposed && Storage.CanEdit(Album);
     private bool Grid;
     private readonly CollectionEditQueue Edits = new();
     private List<StickerRow> AllRows = new();
@@ -284,7 +301,7 @@
 
         Refresh();
     }
-    private Task AddOwned() => Edits.RunAsync(() => Ready ? AddOwnedAsync() : Task.CompletedTask);
+    private Task AddOwned() => Edits.RunAsync(() => CanEdit ? AddOwnedAsync() : Task.CompletedTask);
 
     private async Task AddOwnedAsync()
     {
@@ -308,7 +325,7 @@
         Refresh();
     }
 
-    private Task RemoveOwned() => Edits.RunAsync(() => Ready ? RemoveOwnedAsync() : Task.CompletedTask);
+    private Task RemoveOwned() => Edits.RunAsync(() => CanEdit ? RemoveOwnedAsync() : Task.CompletedTask);
 
     private async Task RemoveOwnedAsync()
     {
@@ -331,7 +348,7 @@
 
     private Task Step((string Code, int Delta, bool DuplicatesOnly) change) => Edits.RunAsync(async () =>
     {
-        if (!Ready) return;
+        if (!CanEdit) return;
         var wasOwned = Collection.OwnedStickers.Contains(change.Code);
         if (change.DuplicatesOnly && Collection.AvailableDuplicates(change.Code) == 0) return;
         if (!wasOwned && Collection.GetQuantity(change.Code) > 0 &&
@@ -432,7 +449,7 @@
             Notice = "error";
             Message = ErrorMessage(ex);
             Ready = Storage.TryRestoreSnapshot(Album, out var previous);
-            Collection.LoadData(previous);
+            if (Ready) Collection.LoadData(previous);
             Refresh();
             return false;
         }
@@ -509,6 +526,7 @@
 
     private void Navigate(string tab)
     {
+        if (tab != "manage") InvalidatePreview();
         if (Scope != null && tab != MainTab && !(tab == "all" && MainTab == "owned")) ClearScope();
         ExportText = "";
         if (tab == "missing") ShowMissing(Album.HasExtras && (ActiveTab == "extras" || StickerEdition.IsExtra(Category)));
@@ -520,7 +538,7 @@
         try
         {
             var json = AlbumStorageService.ExportBackup(Album, Collection.GetSaveData());
-            await Download("panini_backup.json", json, "application/json", "Ξεκίνησε η λήψη του αντιγράφου JSON.");
+            await Download(AlbumStorageService.BackupName(Album, DateTime.Now), json, "application/json", "Ξεκίνησε η λήψη του αντιγράφου JSON.");
         }
         catch (InvalidDataException ex)
         {
@@ -531,7 +549,7 @@
 
     private Task RunFileImport(Func<Task> import) => Edits.RunAsync(async () =>
     {
-        if (!Ready) return;
+        if (!CanEdit) return;
         try { await import(); }
         catch (Exception ex) when (ex is IOException or JSException)
         {
@@ -540,33 +558,88 @@
         }
     });
 
-    private Task ImportBackupFile(InputFileChangeEventArgs e) => Edits.RunAsync(() => Ready ? ImportBackupFileAsync(e) : Task.CompletedTask);
+    private BackupPreview? Pending;
+    private int Selection;
+    private bool Disposed, Restoring;
 
-    private async Task ImportBackupFileAsync(InputFileChangeEventArgs e)
+    private void InvalidatePreview()
     {
+        Selection++;
+        Pending?.Cancel();
+        Pending = null;
+    }
+
+    public void Dispose()
+    {
+        Disposed = true;
+        InvalidatePreview();
+    }
+
+    private void CancelRestore()
+    {
+        if (Restoring) return;
+        InvalidatePreview();
+        Notice = "info";
+        Message = "Η επαναφορά ακυρώθηκε. Δεν άλλαξε η συλλογή.";
+    }
+
+    private Task ImportBackupFile(InputFileChangeEventArgs e)
+    {
+        if (Restoring || Disposed || Pending != null) return Task.CompletedTask;
+        var selection = Selection;
+        return Edits.RunAsync(async () =>
+        {
+            if (!CanEdit || ActiveTab != "manage" || selection != Selection) return;
+            try
+            {
+                var file = e.File;
+                if (file.Size > AlbumStorageService.BackupLimit)
+                    throw new InvalidDataException("Το αντίγραφο υπερβαίνει τα 5 MB.");
+                await using var stream = file.OpenReadStream(AlbumStorageService.BackupLimit);
+                using var reader = new StreamReader(stream, new System.Text.UTF8Encoding(false, true));
+                var json = await reader.ReadToEndAsync();
+                if (Disposed || selection != Selection) return;
+                Message = "";
+                Pending = Storage.PrepareBackup(Album, Collection, json, file.Name);
+            }
+            catch (Exception ex) when (ex is InvalidDataException or IOException or JSException or ArgumentException or InvalidOperationException)
+            {
+                Notice = "error";
+                Message = ex is InvalidDataException ? ex.Message : "Δεν ήταν δυνατή η ανάγνωση του αντιγράφου JSON.";
+            }
+            finally
+            {
+                if (selection == Selection) Selection++;
+            }
+        });
+    }
+
+    private async Task Restore(BackupPreview preview)
+    {
+        if (Restoring || Pending != preview) return;
+        Restoring = true;
         try
         {
-            await using var stream = e.File.OpenReadStream(5 * 1024 * 1024);
-            using var reader = new StreamReader(stream);
-            var data = await Storage.ImportBackupAsync(Album, await reader.ReadToEndAsync(),
-                () => JS.InvokeAsync<bool>("confirm",
-                    $"Να αντικατασταθεί η υπάρχουσα συλλογή {Album.Name} με το backup;").AsTask());
-            if (data is null)
+            await Edits.RunAsync(async () =>
             {
-                Notice = "info";
-                Message = "Η εισαγωγή ακυρώθηκε.";
-                return;
-            }
-
-            Collection.LoadData(data);
-            Refresh();
-            Notice = "success";
-            Message = "Η συλλογή εισήχθη επιτυχώς.";
+                if (Disposed || !Ready || ActiveTab != "manage" || Pending != preview) return;
+                var restored = await Storage.RestoreAsync(Album, Collection, preview);
+                Collection.LoadData(restored);
+                Scope = null;
+                Refresh();
+                Notice = "success";
+                Message = $"Η συλλογή {Album.Name} επανήλθε από το αντίγραφο ασφαλείας.";
+            });
         }
-        catch (Exception ex) when (ex is InvalidDataException or JSException or IOException)
+        catch (Exception ex) when (ex is InvalidDataException or JSException or System.Text.Json.JsonException or NotSupportedException)
         {
             Notice = "error";
-            Message = ErrorMessage(ex);
+            Message = ex is InvalidDataException ? ex.Message : "Η επαναφορά δεν ολοκληρώθηκε. Επίλεξε ξανά το αντίγραφο.";
+        }
+        finally
+        {
+            Restoring = false;
+            InvalidatePreview();
         }
     }
 
