@@ -1,0 +1,28 @@
+<div class="management-action">
+    <strong>@Title</strong>
+    <p id="@(Id + "-help")">@ChildContent</p>
+    @if (Import.HasDelegate)
+    {
+        <label class="file-trigger" for="@Id">
+            <TrackerIcon Name="upload" />Επιλογή αρχείου
+            <InputFile id="@Id" OnChange="Import" aria-label="@Title" aria-describedby="@(Id + "-help")" />
+        </label>
+    }
+    else
+    {
+        <button type="button" class="@(Primary ? "primary" : "")" @onclick="Download"
+                aria-describedby="@(Id + "-help")">
+            <TrackerIcon Name="download" />@ButtonText
+        </button>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public string Id { get; set; } = "";
+    [Parameter, EditorRequired] public string Title { get; set; } = "";
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+    [Parameter] public EventCallback<InputFileChangeEventArgs> Import { get; set; }
+    [Parameter] public EventCallback Download { get; set; }
+    [Parameter] public bool Primary { get; set; }
+    [Parameter] public string ButtonText { get; set; } = "";
+}

@@ -36,9 +36,14 @@
             @if (ActiveTab == "manage")
             {
                 <AlbumManagement Album="Album" IgnoredCount="Collection.IgnoredCodes.Count"
-                    ShowIgnored='() => Navigate("ignored")' ExportBackup="ExportBackup"
+                    ShowIgnored="OpenIgnored" ExportBackup="ExportBackup" ExportMissing="DownloadMissing"
                     ImportBackupFile="ImportBackupFile" ImportOwnedFile="ImportOwnedFile"
-                    ImportDuplicatesFile="ImportDuplicatesFile" ImportAlbumFile="ImportAlbumFile" />
+                    ImportDuplicatesFile="ImportDuplicatesFile" ImportAlbumFile="ImportAlbumFile">
+                    <IgnoredList>
+                        <StickerTable Rows='Collection.GetIgnoredRows("", "ΟΛΑ", SortMode)' Collection="Collection"
+                                      ReadOnly="true" SortMode="@SortMode" />
+                    </IgnoredList>
+                </AlbumManagement>
             }
             else if (ActiveTab == "stats")
             {
@@ -222,7 +227,7 @@
         _ => "Αποτυχία πρόσβασης στην τοπική αποθήκευση. Ελέγξτε τον διαθέσιμο χώρο και τα δικαιώματα."
     };
 
-    private Task ImportAlbumFile(InputFileChangeEventArgs e) => Edits.RunAsync(() => Ready ? ImportAlbumFileAsync(e) : Task.CompletedTask);
+    private Task ImportAlbumFile(InputFileChangeEventArgs e) => RunFileImport(() => ImportAlbumFileAsync(e));
 
     private async Task ImportAlbumFileAsync(InputFileChangeEventArgs e)
     {
@@ -248,7 +253,7 @@
 
         Refresh();
     }
-    private Task ImportOwnedFile(InputFileChangeEventArgs e) => Edits.RunAsync(() => Ready ? ImportOwnedFileAsync(e) : Task.CompletedTask);
+    private Task ImportOwnedFile(InputFileChangeEventArgs e) => RunFileImport(() => ImportOwnedFileAsync(e));
 
     private async Task ImportOwnedFileAsync(InputFileChangeEventArgs e)
     {
@@ -390,18 +395,29 @@
         SortMode = e.Value?.ToString() ?? "Σελίδα";
         Refresh();
     }
-    private async Task ExportMissing()
+    private Task ExportMissing() => DownloadMissing(ActiveTab == "extras");
+
+    private async Task DownloadMissing(bool extras)
     {
-        ExportText = Collection.ExportMissingText(ActiveTab == "extras");
+        var text = Collection.ExportMissingText(extras);
+        if (MainTab == "missing") ExportText = text;
+        await Download(extras ? "missing_extras.txt" : "missing_stickers.txt", text, "text/plain",
+            extras ? "Ξεκίνησε η λήψη των ελλείψεων Extra." : "Ξεκίνησε η λήψη των βασικών ελλείψεων.");
+    }
 
-        await JS.InvokeVoidAsync(
-            "downloadFile",
-            ActiveTab == "extras" ? "missing_extras.txt" : "missing_stickers.txt",
-            ExportText,
-            "text/plain");
-
-        Notice = "success";
-        Message = "Η λίστα ελλείψεων αποθηκεύτηκε.";
+    private async Task Download(string fileName, string content, string type, string success)
+    {
+        try
+        {
+            await JS.InvokeVoidAsync("downloadFile", fileName, content, type);
+            Notice = "success";
+            Message = success;
+        }
+        catch (JSException)
+        {
+            Notice = "error";
+            Message = "Η λήψη δεν ξεκίνησε. Έλεγξε τις ρυθμίσεις λήψεων του browser.";
+        }
     }
 
     private async Task<bool> SaveAsync()
@@ -483,6 +499,14 @@
 
     private void Dismiss() => Message = "";
 
+    private void OpenIgnored()
+    {
+        SelectedGroup = "ΟΛΑ";
+        Category = SearchText = "";
+        Refresh();
+        Navigate("ignored");
+    }
+
     private void Navigate(string tab)
     {
         if (Scope != null && tab != MainTab && !(tab == "all" && MainTab == "owned")) ClearScope();
@@ -493,17 +517,29 @@
 
     private async Task ExportBackup()
     {
-        var json = AlbumStorageService.ExportBackup(Album, Collection.GetSaveData());
-
-        await JS.InvokeVoidAsync(
-            "downloadFile",
-            "panini_backup.json",
-            json,
-            "application/json");
-
-        Notice = "success";
-        Message = "Το backup δημιουργήθηκε.";
+        try
+        {
+            var json = AlbumStorageService.ExportBackup(Album, Collection.GetSaveData());
+            await Download("panini_backup.json", json, "application/json", "Ξεκίνησε η λήψη του αντιγράφου JSON.");
+        }
+        catch (InvalidDataException ex)
+        {
+            Notice = "error";
+            Message = ex.Message;
+        }
     }
+
+    private Task RunFileImport(Func<Task> import) => Edits.RunAsync(async () =>
+    {
+        if (!Ready) return;
+        try { await import(); }
+        catch (Exception ex) when (ex is IOException or JSException)
+        {
+            Notice = "error";
+            Message = "Δεν ήταν δυνατή η ανάγνωση του αρχείου. Έλεγξε ότι είναι διαθέσιμο και έως 5 MB.";
+        }
+    });
+
     private Task ImportBackupFile(InputFileChangeEventArgs e) => Edits.RunAsync(() => Ready ? ImportBackupFileAsync(e) : Task.CompletedTask);
 
     private async Task ImportBackupFileAsync(InputFileChangeEventArgs e)
@@ -534,7 +570,7 @@
         }
     }
 
-    private Task ImportDuplicatesFile(InputFileChangeEventArgs e) => Edits.RunAsync(() => Ready ? ImportDuplicatesFileAsync(e) : Task.CompletedTask);
+    private Task ImportDuplicatesFile(InputFileChangeEventArgs e) => RunFileImport(() => ImportDuplicatesFileAsync(e));
 
     private async Task ImportDuplicatesFileAsync(InputFileChangeEventArgs e)
     {

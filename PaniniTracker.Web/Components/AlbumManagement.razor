@@ -1,39 +1,99 @@
-﻿<section aria-label="Ρυθμίσεις και διαχείριση">
-    <div class="heading">
-        <h2>Ρυθμίσεις και διαχείριση</h2>
-        <button class="primary" @onclick="ExportBackup"><TrackerIcon Name="download" />Αντίγραφο JSON</button>
-    </div>
-    <p>Η συλλογή αποθηκεύεται σε αυτόν τον browser. Κράτησε αντίγραφο πριν αλλάξεις συσκευή ή διαγράψεις δεδομένα.</p>
-    <div class="file-grid">
-        <div class="file-item">
-            <label for="ImportBackupFile">Εισαγωγή αντιγράφου JSON</label>
-            <InputFile id="ImportBackupFile" OnChange="ImportBackupFile" />
-            <small>Επαναφορά της συλλογής μετά από επιβεβαίωση.</small>
+@using PaniniTracker.Core.Models
+
+<section class="management" aria-labelledby="management-title">
+    <header>
+        <div>
+            <h2 id="management-title">Διαχείριση δεδομένων</h2>
+            <p>Διαχειρίσου τη συλλογή, τα αντίγραφα ασφαλείας και τις εισαγωγές σου.</p>
         </div>
-        <div class="file-item">
-            <label for="ImportOwnedFile">Εισαγωγή αυτοκόλλητων</label>
-            <InputFile id="ImportOwnedFile" OnChange="ImportOwnedFile" />
-            <small>TXT / CSV · @Album.InputExample</small>
+        <strong class="active-album"><TrackerIcon Name="total" />@Album.Name</strong>
+    </header>
+
+    <aside class="storage-note">
+        <TrackerIcon Name="device" />
+        <div>
+            <strong>Τοπική αποθήκευση</strong>
+            <p>Τα δεδομένα της συλλογής σου αποθηκεύονται τοπικά στον browser της συσκευής σου.
+                Δεν χρειάζεσαι λογαριασμό. Δεν γίνεται αυτόματος συγχρονισμός μεταξύ συσκευών.</p>
+            <p>Αν διαγράψεις τα δεδομένα του browser, μπορεί να χάσεις τη συλλογή σου.
+                <b>Κράτα τακτικά αντίγραφα ασφαλείας.</b></p>
         </div>
-        <div class="file-item">
-            <label for="ImportDuplicatesFile">Εισαγωγή διπλών</label>
-            <InputFile id="ImportDuplicatesFile" OnChange="ImportDuplicatesFile" />
-            <small>TXT / CSV · @Album.DuplicateExample</small>
+    </aside>
+
+    <ManagementSection Icon="shield" Title="Αντίγραφα ασφαλείας" InitiallyOpen="true"
+                       Description="Προστασία και επαναφορά της συλλογής σου.">
+        <div class="management-actions">
+            <ManagementAction Id="backup" Title="Αποθήκευση αντιγράφου" ButtonText="Λήψη JSON" Primary="true" Download="ExportBackup">
+                Κατέβασε τη συλλογή αυτού του άλμπουμ σε αρχείο JSON.
+            </ManagementAction>
+            <ManagementAction Id="ImportBackupFile" Title="Εισαγωγή αντιγράφου JSON" Import="ImportBackupFile">
+                Επίλεξε αντίγραφο του ίδιου άλμπουμ. Η αντικατάσταση γίνεται μετά από επιβεβαίωση.
+            </ManagementAction>
         </div>
-        <div class="file-item">
-            <label for="ImportAlbumFile">Εισαγωγή λίστας άλμπουμ</label>
-            <InputFile id="ImportAlbumFile" OnChange="ImportAlbumFile" />
-            <small>TXT / CSV · @Album.ListExample</small>
+    </ManagementSection>
+
+    <ManagementSection Icon="upload" Title="Μαζική εισαγωγή" InitiallyOpen="true"
+                       Description="Καταχώριση αυτοκόλλητων από αρχείο.">
+        <p>TXT ή CSV έως 5 MB, μόνο κωδικοί και εύρη χωρίς επικεφαλίδες. Χώρισέ τους με κενό, κόμμα, ελληνικό ερωτηματικό (;) ή αλλαγή γραμμής.</p>
+        <div class="management-actions">
+            <ManagementAction Id="ImportOwnedFile" Title="Αποκτημένα αυτοκόλλητα" Import="ImportOwnedFile">
+                Κάθε κωδικός μετρά μία φορά ανά αρχείο. Αν τον έχεις ήδη, προστίθεται ένα διπλό.
+                <code>@Album.InputExample.Replace(" ή ", ", ")</code>
+            </ManagementAction>
+            <ManagementAction Id="ImportDuplicatesFile" Title="Διπλά αυτοκόλλητα" Import="ImportDuplicatesFile">
+                Κάθε εμφάνιση προστίθεται στα διπλά, ακόμη και αν ο κωδικός επαναλαμβάνεται.
+                <code>@Album.DuplicateExample</code>
+            </ManagementAction>
         </div>
-    </div>
-    <button class="ignored-link" @onclick="ShowIgnored">Μη αναγνωρισμένοι κωδικοί (@IgnoredCount) →</button>
+    </ManagementSection>
+
+    <ManagementSection Icon="download" Title="Εξαγωγή λιστών"
+                       Description="Λίστες αυτοκόλλητων για προσωπική χρήση και ανταλλαγές.">
+        <div class="management-actions">
+            <ManagementAction Id="missing" Title="Ελλείψεις βασικής συλλογής" ButtonText="Λήψη ελλείψεων TXT"
+                              Download="() => ExportMissing.InvokeAsync(false)">
+                Όλοι οι βασικοί κωδικοί που λείπουν, με τη σελίδα όπου υπάρχει.
+            </ManagementAction>
+            @if (Album.HasExtras)
+            {
+                <ManagementAction Id="extra" Title="Ελλείψεις Extra" ButtonText="Λήψη Extra TXT"
+                                  Download="() => ExportMissing.InvokeAsync(true)">
+                    Μόνο τα προαιρετικά αυτοκόλλητα που λείπουν.
+                </ManagementAction>
+            }
+        </div>
+    </ManagementSection>
+
+    <ManagementSection Icon="search" Title="Μη αναγνωρισμένοι κωδικοί" Count="IgnoredCount"
+                       Description="Έλεγχος καταχωρίσεων που δεν αναγνωρίστηκαν.">
+        @if (IgnoredCount == 0)
+        {
+            <p>Δεν υπάρχουν μη αναγνωρισμένοι κωδικοί.</p>
+        }
+        else
+        {
+            <button type="button" @onclick="ShowIgnored"><TrackerIcon Name="search" />Αναζήτηση και φίλτρα</button>
+            @IgnoredList
+        }
+    </ManagementSection>
+
+    <ManagementSection Icon="manage" Title="Σύνθετες επιλογές"
+                       Description="Προχωρημένες λειτουργίες διαχείρισης του άλμπουμ.">
+        <ManagementAction Id="ImportAlbumFile" Title="Εισαγωγή λίστας άλμπουμ" Import="ImportAlbumFile">
+            Αλλάζει τη λίστα των διαθέσιμων κωδικών του άλμπουμ. Για να προσθέσεις αυτοκόλλητα που έχεις, χρησιμοποίησε τη «Μαζική εισαγωγή».
+            Αρχείο κειμένου έως 5 MB, μία εγγραφή ανά γραμμή.
+            <code>@Album.ListExample.Split(',')[0]</code>
+        </ManagementAction>
+    </ManagementSection>
 </section>
 
 @code {
-    [Parameter, EditorRequired] public PaniniTracker.Core.Models.AlbumDefinition Album { get; set; } = default!;
+    [Parameter, EditorRequired] public AlbumDefinition Album { get; set; } = default!;
     [Parameter] public int IgnoredCount { get; set; }
+    [Parameter] public RenderFragment? IgnoredList { get; set; }
     [Parameter] public EventCallback ShowIgnored { get; set; }
     [Parameter] public EventCallback ExportBackup { get; set; }
+    [Parameter] public EventCallback<bool> ExportMissing { get; set; }
     [Parameter] public EventCallback<InputFileChangeEventArgs> ImportBackupFile { get; set; }
     [Parameter] public EventCallback<InputFileChangeEventArgs> ImportOwnedFile { get; set; }
     [Parameter] public EventCallback<InputFileChangeEventArgs> ImportDuplicatesFile { get; set; }

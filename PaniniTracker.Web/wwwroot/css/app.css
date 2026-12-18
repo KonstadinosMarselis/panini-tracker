@@ -105,7 +105,7 @@ dd { font-size: clamp(21px, 3vw, 30px); line-height: 1.2; margin-top: 4px; font-
 .rarity.super { color: var(--super-rare); }
 .rarity::before { content: ""; width: 8px; height: 8px; background: currentColor; transform: rotate(45deg); }
 .rarity b { color: var(--text); }
-.quick, .filters, .file-grid, .stats-grid { display: grid; gap: 10px; }
+.quick, .filters, .stats-grid { display: grid; gap: 10px; }
 .quick { align-items: center; }
 .quick label { font-weight: 650; font-size: 14px; }
 .quick label svg, .export { color: var(--primary); }
@@ -202,12 +202,59 @@ tbody tr:hover { background: var(--surface-raised); }
 .workspace .panel h2 { margin: 0 0 12px; }
 .stats-grid { gap: 18px; }
 .panel + .stats-grid { margin-top: 20px; }
-.file-grid { margin: 16px 0; }
-.file-item { display: grid; gap: 8px; background: var(--surface-inset); padding: 14px; border-radius: 12px; }
-.file-item label { font-weight: 650; }
-.file-item input { font-size: 13px; }
-input::file-selector-button { background: var(--button); color: var(--text); padding: 8px; border-radius: 6px; margin-right: 6px; border: none; cursor: pointer; }
-.ignored-link { color: var(--warning); }
+.management { display: grid; gap: 12px; overflow-wrap: anywhere; }
+.management header, .active-album, .storage-note, .file-trigger {
+    display: flex; align-items: center; gap: 9px;
+}
+.management header { flex-wrap: wrap; justify-content: space-between; }
+.management h2 { font-size: 20px; margin-bottom: 4px; }
+.management p, .management small { color: var(--muted); font-size: 14px; line-height: 1.5; }
+.active-album, .section-symbol, .code-count { background: var(--surface-raised); color: var(--primary); }
+.active-album { font-size: 13px; padding: 8px 11px; border-radius: 10px; }
+.storage-note, .management-section { border-radius: 14px; border: 1px solid var(--border); }
+.storage-note { padding: 12px 14px; align-items: flex-start; background: var(--surface-inset); }
+.storage-note > svg { color: var(--info); }
+.storage-note strong { font-size: 15px; }
+.storage-note p { font-size: 13px; margin-top: 3px; }
+.management-section summary {
+    display: grid; grid-template-columns: auto 1fr auto; align-items: center;
+    gap: 12px; cursor: pointer; list-style: none; padding: 14px; border-radius: inherit;
+}
+.management-section summary::-webkit-details-marker { display:none; }
+.management-section summary:hover { background: var(--surface-raised); }
+.management-section summary small { display: block; margin-top: 2px; }
+.management-section summary > svg { color: var(--muted); }
+.management-section[open] summary > svg { transform: rotate(180deg); }
+.section-symbol { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 10px; }
+.code-count { display: inline-block; font-size: 13px; padding: 2px 8px; border-radius: 20px; }
+.section-body { display: grid; gap: 10px; padding: 0 14px 14px; }
+.section-body > button { justify-self: start; }
+.management-actions { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%, 290px),1fr)); gap: 10px; }
+.management-action {
+    display: grid; grid-template-rows: auto 1fr auto; gap: 7px; padding: 13px;
+    background: var(--surface-inset); border-radius: 10px; font-size: 15px;
+}
+.management-action code { display: block; margin-top: 5px; font-size: 13px; color: var(--primary); }
+.management-action button, .file-trigger { justify-self: start; margin-top: 3px; }
+.file-trigger {
+    position: relative; overflow: hidden; min-height: var(--control); padding: 8px 14px;
+    font-weight: 650; font-size: 14px; background: var(--button); border-radius: 10px;
+    justify-content: center; border: 1px solid var(--border);
+}
+.file-trigger:hover { background: var(--button-hover); }
+.file-trigger:focus-within { outline: 2px solid var(--focus); outline-offset: 3px; }
+.file-trigger input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.file-trigger input::file-selector-button { cursor: pointer; }
+.app-shell:has(.management) .message { position: sticky; top: 6px; z-index: 3; }
+@media (max-width: 520px) {
+    .management-section summary { padding: 12px 9px; gap: 7px; }
+    .section-symbol { width: 28px; height: 32px; }
+    .section-body { padding: 0 8px 8px; }
+    .management-action { padding: 10px; }
+    .management-action button, .file-trigger { justify-self: stretch; }
+    .management-section summary small { font-size: 13px; }
+    .storage-note { padding: 10px; }
+}
 .export-box { margin-top: 10px; height: 140px; }
 @media (max-width: 520px) {
     .statistics { font-size: 12px; }
@@ -236,7 +283,7 @@ input::file-selector-button { background: var(--button); color: var(--text); pad
     .album-nav { font-size: 15px; }
     .brand { font-size: 18px; }
     .tabs button { font-size: 13px; min-height: 54px; }
-    .file-grid { grid-template-columns: repeat(2, 1fr); }
+
     .extra-progress { flex-basis: 210px; }
     .identity { grid-template-columns: auto minmax(0, 1fr); }
     dt { font-size: 13px; }

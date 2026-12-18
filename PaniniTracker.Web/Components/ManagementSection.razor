@@ -1,0 +1,20 @@
+<details class="management-section" open="@InitiallyOpen">
+    <summary>
+        <span class="section-symbol"><TrackerIcon Name="@Icon" /></span>
+        <span>
+            <strong>@Title @if (Count.HasValue) { <span class="code-count">@Count</span> }</strong>
+            <small>@Description</small>
+        </span>
+        <TrackerIcon Name="expand" />
+    </summary>
+    <div class="section-body">@ChildContent</div>
+</details>
+
+@code {
+    [Parameter, EditorRequired] public string Icon { get; set; } = "";
+    [Parameter, EditorRequired] public string Title { get; set; } = "";
+    [Parameter, EditorRequired] public string Description { get; set; } = "";
+    [Parameter] public bool InitiallyOpen { get; set; }
+    [Parameter] public int? Count { get; set; }
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+}
