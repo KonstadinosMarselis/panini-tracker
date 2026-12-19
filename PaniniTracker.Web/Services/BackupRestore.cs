@@ -102,14 +102,20 @@ public sealed partial class AlbumStorageService
 
         // Materialize the exact, immutable payload before touching storage.
         var restored = JsonSerializer.Deserialize<AlbumSaveData>(preview.Payload, Options)!.Data;
+        await WriteVerifiedAsync(key, expected, preview.Payload, "Η επαναφορά");
+        return restored;
+    }
+
+    private async Task WriteVerifiedAsync(string key, string? expected, string payload, string operation)
+    {
         try
         {
-            if (!await browser.TryWriteAsync(key, expected, preview.Payload))
+            if (!await browser.TryWriteAsync(key, expected, payload))
                 throw new InvalidDataException("Η αποθηκευμένη συλλογή άλλαξε. Ανανέωσε τη σελίδα και κάνε νέα σύγκριση.");
-            if (await browser.ReadRawAsync(key) == preview.Payload)
+            if (await browser.ReadRawAsync(key) == payload)
             {
-                snapshots[key] = preview.Payload;
-                return restored;
+                snapshots[key] = payload;
+                return;
             }
         }
         catch (JSException) { /* Check whether the write took effect before reporting failure. */ }
@@ -117,14 +123,14 @@ public sealed partial class AlbumStorageService
         try
         {
             var actual = await browser.ReadRawAsync(key);
-            if (actual == preview.Payload && expected != null && actual != expected)
+            if (actual == payload && expected != null && actual != expected)
             {
                 // Never overwrite an intervening edit during rollback.
-                await browser.TryWriteAsync(key, preview.Payload, expected);
+                await browser.TryWriteAsync(key, payload, expected);
                 actual = await browser.ReadRawAsync(key);
             }
             if (actual == expected)
-                throw new InvalidDataException("Η επαναφορά απέτυχε. Το προηγούμενο αντίγραφο διατηρήθηκε. Έλεγξε τον διαθέσιμο χώρο και τα δικαιώματα.");
+                throw new InvalidDataException($"{operation} απέτυχε. Το προηγούμενο αντίγραφο διατηρήθηκε. Έλεγξε τον διαθέσιμο χώρο και τα δικαιώματα.");
         }
         catch (JSException) { }
         snapshots.Remove(key);

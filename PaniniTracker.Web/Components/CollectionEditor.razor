@@ -53,13 +53,12 @@
             @if (ActiveTab == "manage")
             {
                 <AlbumManagement Album="Album" AlbumsChanged="AlbumsChanged" BackupSelection="Selection" IgnoredCount="Collection.IgnoredCodes.Count"
-                    ShowIgnored="OpenIgnored" ExportBackup="ExportBackup" ExportMissing="DownloadMissing" OpenTrade="FromManagement"
+                    ExportBackup="ExportBackup" ExportMissing="DownloadMissing" OpenTrade="FromManagement"
                     HasMissing="HasMissing(false)" HasExtraMissing="HasMissing(true)"
                     ImportBackupFile="ImportBackupFile" ImportOwnedFile="ImportOwnedFile"
                     ImportDuplicatesFile="ImportDuplicatesFile" ImportAlbumFile="ImportAlbumFile">
                     <IgnoredList>
-                        <StickerTable Rows='Collection.GetIgnoredRows("", "ΟΛΑ", SortMode)' Collection="Collection"
-                                      ReadOnly="true" SortMode="@SortMode" />
+                        <UnknownManager Collection="Collection" Revision="Revision" Changed="UnknownChanged" />
                     </IgnoredList>
                 </AlbumManagement>
                 @if (Pending != null)
@@ -92,11 +91,6 @@
                             <button @onclick="FromTab">Εξαγωγή / Αντιγραφή ελλείψεων</button>
                             <button class="export" disabled="@(!HasMissing(ActiveTab == "extras"))" @onclick="ExportMissing" title="Γρήγορη λήψη όλων των ελλείψεων TXT" aria-label="Γρήγορη λήψη όλων των ελλείψεων TXT"><TrackerIcon Name="download" />TXT</button>
                         </div>
-                    }
-                    else if (ActiveTab == "ignored")
-                    {
-                        <button @onclick='() => Navigate("manage")'><TrackerIcon Name="back" />Διαχείριση</button>
-                        <h2>Μη αναγνωρισμένοι (@IgnoredRows.Count)</h2>
                     }
                     else if (ActiveTab == "duplicates")
                     {
@@ -153,7 +147,7 @@
                     </select>
                 </section>
                 <StickerTable @key="ActiveTab" Rows="VisibleRows" SortMode="@SortMode"
-                    Collection="Collection" ReadOnly="@(ActiveTab == "ignored")"
+                    Collection="Collection"
                     MissingOnly="@(MainTab == "missing")" DuplicatesOnly="@(ActiveTab == "duplicates")" Grid="Grid" GridChanged="SetGrid" OnStep="Step"
                     FilterKey="@($"{SearchText}|{SelectedGroup}|{Category}")" />
                 @if (MainTab == "missing" && ExportText.Length > 0)
@@ -242,7 +236,7 @@
 
     private List<StickerRow> MissingRows = new();
     private List<StickerRow> OwnedRows = new();
-    private List<StickerRow> IgnoredRows = new();
+    private int Revision;
 
     private int DuplicateCount, AvailableCount;
 
@@ -527,7 +521,7 @@
         MissingRows = Collection.GetMissingRows(SearchText, SelectedGroup, SortMode,
             StickerEdition.IsExtra(Category) ? null : Category);
         OwnedRows = Collection.GetOwnedRows(SearchText, SelectedGroup, SortMode, Category);
-        IgnoredRows = Collection.GetIgnoredRows(SearchText, SelectedGroup, SortMode, Category);
+        Revision++;
         RefreshDuplicates();
         if (!keepAllRows) AllRows = Collection.GetAllRows(SearchText, SelectedGroup, SortMode, Category);
         if (Collection.DuplicateStickers.Any(pair => pair.Value > 0 && !Collection.OwnedStickers.Contains(pair.Key)))
@@ -555,22 +549,23 @@
 
     private string MainTab => ActiveTab switch
     {
-        "all" => "owned", "extras" => "missing", "ignored" => "manage", _ => ActiveTab
+        "all" => "owned", "extras" => "missing", _ => ActiveTab
     };
 
     private List<StickerRow> VisibleRows => ActiveTab switch
     {
-        "all" => AllRows, "duplicates" => DuplicateCodes, "extras" => ExtraRows, "owned" => OwnedRows, "ignored" => IgnoredRows, _ => MissingRows
+        "all" => AllRows, "duplicates" => DuplicateCodes, "extras" => ExtraRows, "owned" => OwnedRows, _ => MissingRows
     };
 
     private void Dismiss() => Message = "";
 
-    private void OpenIgnored()
+    private void UnknownChanged(string message)
     {
-        SelectedGroup = "ΟΛΑ";
-        Category = SearchText = "";
+        if (Disposed) return;
+        InvalidatePreview();
         Refresh();
-        Navigate("ignored");
+        Notice = CanEdit ? "success" : "error";
+        Message = message;
     }
 
     private void Navigate(string tab)

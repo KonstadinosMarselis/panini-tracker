@@ -1,0 +1,157 @@
+@using PaniniTracker.Core.Models
+@using PaniniTracker.Core.Services
+@using PaniniTracker.Web.Services
+@using static PaniniTracker.Core.Services.StickerCorrectionService
+@inject AlbumStorageService Storage
+@inject IJSRuntime JS
+@inject CollectionEditQueue Edits
+@implements IDisposable
+
+<dialog class="unknown-dialog" @ref="Panel" aria-labelledby="unknown-title" @onclose="Closed"
+        @oncancel:preventDefault="Busy" aria-busy="@(Busy ? "true" : "false")">
+    <small>@Collection.Album.Name</small>
+    <h2 id="unknown-title">@(Plan.Correction ? "Διόρθωση κωδικού" : ClearAll ? "Εκκαθάριση μη αναγνωρισμένων" : "Διαγραφή καταχωρίσεων")</h2>
+    @if (Plan.Correction)
+    {
+        <p>Αρχικός κωδικός <strong>@Plan.Sources[0]</strong></p>
+        <label>Σωστός κωδικός
+            <input type="text" autofocus autocomplete="off" disabled="@Busy" value="@Input" @oninput="e => Validate(e.Value?.ToString() ?? string.Empty)" />
+        </label>
+        @if (Hints.Length == 0) { <small>Δεν βρέθηκε ασφαλής πρόταση διόρθωσης.</small> }
+        else
+        {
+            <div class="unknown-tools suggestions">
+                Προτάσεις
+                @foreach (var code in Hints)
+                {
+                    <button disabled="@Busy" @onclick="() => Validate(code)">@(code)</button>
+                }
+            </div>
+        }
+        <div aria-live="polite">
+            @if (Target is not { } target)
+            {
+                <p class="invalid">@(Input.Length == 0 ? "Συμπλήρωσε έναν κωδικό." : "Μη έγκυρος κωδικός για αυτό το άλμπουμ.")</p>
+            }
+            else
+            {
+                <div class="unknown-result">
+                    <strong>Έγκυρος κωδικός · @target.Code</strong>
+                    <p>@Description(target)</p>
+                    <p>Φυσική ποσότητα <b>@target.Quantity → @(target.Quantity + Delta)</b></p>
+                    <p>Διαθέσιμα διπλά <b>@target.Available → @(Math.Max(0L, target.Quantity + Delta - 1))</b></p>
+                </div>
+                @if (target.Quantity > 0)
+                {
+                    <p>Ο συγκεκριμένος κωδικός υπάρχει ήδη στη συλλογή σου.</p>
+                    <label><input disabled="@Busy" type="radio" name="copy" checked="@(!Add)" @onchange="() => Add = false" />Μόνο εκκαθάριση λανθασμένης καταχώρισης</label>
+                    <label><input disabled="@Busy" type="radio" name="copy" checked="@Add" @onchange="() => Add = true" />Καταχώριση ενός επιπλέον αντιτύπου και εκκαθάριση</label>
+                    @if (target.Legacy)
+                    {
+                        <p>Παλιά εγγραφή μόνο στα διπλά. Ένα αντίτυπο υπολογίζεται ως βασικό. Η απλή εκκαθάριση δεν αλλάζει την εγγραφή.</p>
+                    }
+                }
+                else { <p>Θα προστεθεί ένα αντίτυπο και θα αφαιρεθεί η αρχική καταχώριση.</p> }
+            }
+        </div>
+    }
+    else
+    {
+        @if (!ClearAll && Plan.Sources.Count == 1)
+        {
+            <p>Θέλεις να διαγράψεις τον μη αναγνωρισμένο κωδικό <strong>@Plan.Sources[0]</strong>;</p>
+        }
+        else
+        {
+            <p>Θα διαγραφούν @(ClearAll ? "όλες οι εγγραφές" : "οι επιλεγμένες εγγραφές") (@Plan.Sources.Count).</p>
+            <details><summary>Προβολή κωδικών</summary>
+                <pre>@string.Join("\n", Plan.Sources.Take(50))</pre>
+                @if (Plan.Sources.Count > 50) { <small>Εμφανίζονται οι πρώτοι 50 κωδικοί.</small> }
+            </details>
+        }
+        <p>Δεν επηρεάζονται τα αποκτημένα, τα διπλά ή η πλήρης λίστα. Η διαγραφή δεν αναιρείται αυτόματα.</p>
+        @if (ClearAll)
+        {
+            <button disabled="@Busy" @onclick="Download"><TrackerIcon Name="download" />Λήψη TXT πριν την εκκαθάριση</button>
+            <small>Το TXT είναι λίστα για αναφορά. Δεν υποστηρίζει αυτόματη επαναφορά.</small>
+        }
+    }
+    <p role="status">@Message</p>
+    <footer class="unknown-tools">
+        <button disabled="@Busy" @onclick="Cancel">Ακύρωση</button>
+        <button class="@(Plan.Correction ? "primary" : "remove")" disabled="@(Busy || Failed || Plan.Correction && Target == null)"
+                @onclick="Confirm">@(Plan.Correction ? "Επιβεβαίωση διόρθωσης" : ClearAll ? "Επιβεβαίωση εκκαθάρισης" : "Επιβεβαίωση διαγραφής")</button>
+    </footer>
+</dialog>
+
+@code {
+    [Parameter, EditorRequired] public CollectionService Collection { get; set; } = default!;
+    [Parameter, EditorRequired] public UnknownEdit Plan { get; set; } = default!;
+    [Parameter] public bool ClearAll { get; set; }
+    [Parameter] public string Initial { get; set; } = "";
+    [Parameter] public EventCallback Closed { get; set; }
+    [Parameter] public EventCallback<string> Finished { get; set; }
+    private ElementReference Panel;
+    private bool Busy, Failed, Add, Disposed;
+    private string Input = "", Message = "";
+    private string[] Hints = [];
+    private CorrectionTarget? Target;
+    private int Delta => Add || Target?.Quantity == 0 ? 1 : 0;
+
+    protected override void OnInitialized()
+    {
+        if (!Plan.Correction) return;
+        Hints = Suggest(Collection, Plan.Sources[0]);
+        Validate(Initial);
+    }
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender) await JS.InvokeVoidAsync("paniniTrade.open", Panel);
+    }
+    private void Validate(string value)
+    {
+        Input = value;
+        Add = false;
+        Target = Inspect(Collection, value);
+    }
+    private static string Description(CorrectionTarget target) => string.Join(" · ",
+        new[] { target.Team, target.Category, target.Edition, target.Page is int page ? $"Σελίδα {page}" : "" }
+            .Where(s => s != "").Distinct());
+    private async Task Cancel() => await JS.InvokeVoidAsync("paniniTrade.close", Panel);
+    private async Task Download()
+    {
+        try
+        {
+            await UnknownExport.Download(JS, Collection.Album, Text(Collection.Album, Plan.Sources));
+            Message = "Ξεκίνησε η λήψη TXT.";
+        }
+        catch (JSException) { Message = "Η λήψη δεν ξεκίνησε."; }
+    }
+    private async Task Confirm()
+    {
+        if (Busy || Failed || Plan.Correction && Target == null) return;
+        Busy = true;
+        var target = Target;
+        var add = Add;
+        try
+        {
+            var legacy = add && target?.Legacy == true;
+            if (legacy && !await JS.InvokeAsync<bool>("confirm",
+                $"Το {target!.Code} έχει {target.Quantity} αντίτυπα μόνο στα διπλά. Με την προσθήκη ένα θα καταχωριστεί ως αποκτημένο και τα υπόλοιπα ως διπλά. Συνέχεια;")) return;
+            await Edits.RunAsync(async () =>
+            {
+                if (Disposed) return;
+                await Storage.ApplyUnknownAsync(Collection, Plan, target, add, legacy);
+                if (!Disposed) await Finished.InvokeAsync(Plan.Correction ? "Η διόρθωση αποθηκεύτηκε." : Plan.Sources.Count == 1 ? "Η εγγραφή διαγράφηκε." : $"Διαγράφηκαν {Plan.Sources.Count} εγγραφές.");
+            });
+        }
+        catch (Exception ex) when (ex is InvalidDataException or JSException)
+        {
+            Failed = true;
+            Message = ex is InvalidDataException ? ex.Message : "Η ενέργεια δεν επιβεβαιώθηκε. Έλεγξε τη συλλογή.";
+            if (!Storage.CanEdit(Collection.Album) && !Disposed) await Finished.InvokeAsync(Message);
+        }
+        finally { Busy = false; }
+    }
+    public void Dispose() => Disposed = true;
+}

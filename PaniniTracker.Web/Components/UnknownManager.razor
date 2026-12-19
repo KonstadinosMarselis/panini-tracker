@@ -1,0 +1,203 @@
+@using PaniniTracker.Core.Models
+@using PaniniTracker.Core.Services
+@using PaniniTracker.Web.Services
+@using static PaniniTracker.Core.Services.StickerCorrectionService
+@inject AlbumStorageService Storage
+@inject IJSRuntime JS
+
+<section class="unknown" aria-label="Έλεγχος μη αναγνωρισμένων">
+    <p>Κάθε εγγραφή είναι ένας μοναδικός κωδικός. Η αρχική ποσότητα δεν είναι γνωστή. Οι προτάσεις χρειάζονται επιβεβαίωση.</p>
+    <div class="unknown-tools">
+        <label><TrackerIcon Name="search" />
+            <input type="search" placeholder="Αναζήτηση κωδικού…" aria-label="Αναζήτηση μη αναγνωρισμένων"
+                   @bind="Query" @bind:event="oninput" @bind:after="Reset" />
+        </label>
+        <button @onclick="Recheck">Επανέλεγχος κωδικών</button>
+    </div>
+    @if (Checked)
+    {
+        <div class="unknown-tools checks" aria-label="Αποτελέσματα επανελέγχου">
+            <button aria-pressed="@Pressed(null)" @onclick="() => Choose(null)">Όλοι (@Collection.IgnoredCodes.Count)</button>
+            @foreach (var state in Enum.GetValues<Recognition>())
+            {
+                <button aria-pressed="@Pressed(state)" @onclick="() => Choose(state)">@Label(state) (@Totals.GetValueOrDefault(state))</button>
+            }
+        </div>
+    }
+    <div class="unknown-tools">
+        <label><input type="checkbox" disabled="@(Rows.Length == 0)" checked="@(Rows.Length > 0 && Selected.Count == Rows.Length)"
+                      @onchange="SelectAll" />Όλα τα αποτελέσματα (@Rows.Length)</label>
+        <strong aria-live="polite">Επιλεγμένα @Selected.Count</strong>
+        <button disabled="@(Selected.Count == 0)" @onclick="() => Open(Selection())">Διαγραφή επιλεγμένων</button>
+    </div>
+    <small>Η αλλαγή φίλτρου καθαρίζει την επιλογή.</small>
+    <div class="unknown-tools">
+        <select aria-label="Εύρος εξαγωγής μη αναγνωρισμένων" @bind="Range" @bind:after="ClearFeedback">
+            <option value="all">Όλοι (@Collection.IgnoredCodes.Count)</option>
+            <option value="filtered">Φιλτραρισμένοι (@Rows.Length)</option>
+            <option value="selected">Επιλεγμένοι (@Selected.Count)</option>
+        </select>
+        <button disabled="@Empty" @onclick="() => Export(false)">Αντιγραφή λίστας</button>
+        <button disabled="@Empty" @onclick="() => Export(true)"><TrackerIcon Name="download" />Λήψη TXT</button>
+    </div>
+    @if (Feedback.Length > 0) { <p role="status">@Feedback</p> }
+    @if (Manual.Length > 0) { <textarea readonly aria-label="Χειροκίνητη αντιγραφή" @ref="Area" value="@Manual"></textarea> }
+    @if (Rows.Length == 0) { <p>Δεν υπάρχουν αποτελέσματα με αυτά τα φίλτρα.</p> }
+    @foreach (var code in Rows.Skip(Page * Size).Take(Size))
+    {
+        var state = Check(Collection, code);
+        var suggestions = Suggestions[code];
+        <article @key="code">
+            <label><input type="checkbox" checked="@Selected.Contains(code)" @onchange="e => Toggle(code, e.Value is true)" />
+                <strong>@(code)</strong>
+            </label>
+            <div>
+                <small>@(state switch
+                {
+                    Recognition.Missing => "Έγκυρος · λείπει",
+                    Recognition.Owned => "Έγκυρος · αποκτημένος",
+                    _ => "Μη αναγνωρισμένος"
+                })</small>
+                @if (suggestions.Length == 0) { <p>Δεν βρέθηκε ασφαλής πρόταση διόρθωσης.</p> }
+                else
+                {
+                    <div class="unknown-tools suggestions">
+                        @foreach (var hint in suggestions)
+                        {
+                            <button @onclick="() => Correct(code, hint)" aria-label="Πρόταση @hint για @(code)">@hint</button>
+                        }
+                    </div>
+                }
+            </div>
+            <div class="unknown-tools">
+                <button @onclick="() => Correct(code, state == Recognition.Unknown ? null : suggestions[0])">Διόρθωση</button>
+                <button class="remove" @onclick="() => Open([code])">Διαγραφή</button>
+            </div>
+        </article>
+    }
+    @if (Rows.Length > Size)
+    {
+        <div class="unknown-tools">
+            <button disabled="@(Page == 0)" @onclick="() => Move(-1)">Προηγούμενη</button>
+            <span>@(Page + 1) / @((Rows.Length + Size - 1) / Size)</span>
+            <button disabled="@((Page + 1) * Size >= Rows.Length)" @onclick="() => Move(1)">Επόμενη</button>
+        </div>
+    }
+    <button class="remove" @onclick="() => Open(Collection.IgnoredCodes, clear: true)">Εκκαθάριση μη αναγνωρισμένων</button>
+    @if (Plan != null)
+    {
+        <UnknownDialog Collection="Collection" Plan="Plan" ClearAll="ClearAll" Initial="@Initial"
+                       Closed="() => Plan = null" Finished="Finish" />
+    }
+</section>
+
+@code {
+    [Parameter, EditorRequired] public CollectionService Collection { get; set; } = default!;
+    [Parameter] public int Revision { get; set; }
+    [Parameter] public EventCallback<string> Changed { get; set; }
+    private int Previous = -1;
+    private const int Size = 12;
+    private int Page;
+    private string Query = "", Range = "all", Feedback = "", Manual = "", Initial = "";
+    private bool Checked, ClearAll, SelectManual;
+    private Recognition? Status;
+    private Dictionary<Recognition, int> Totals = new();
+    private readonly HashSet<string> Selected = new();
+    private string[] Rows = [];
+    private Dictionary<string, string[]> Suggestions = new();
+    private UnknownEdit? Plan;
+    private ElementReference Area;
+    private bool Empty => Range == "selected" ? Selected.Count == 0 : Range == "filtered" && Rows.Length == 0;
+
+    protected override void OnParametersSet()
+    {
+        if (Previous == Revision) return;
+        Previous = Revision;
+        if (Checked) CountStates();
+        Reset();
+    }
+
+    private static string Label(Recognition state) => state switch
+    {
+        Recognition.Missing => "Έγκυροι · λείπουν", Recognition.Owned => "Έγκυροι · αποκτημένοι", _ => "Μη αναγνωρισμένοι"
+    };
+    private string Pressed(Recognition? value) => value == Status ? "true" : "false";
+    private void CountStates() => Totals = Collection.IgnoredCodes.GroupBy(c => Check(Collection, c)).ToDictionary(g => g.Key, g => g.Count());
+    private void Recheck()
+    {
+        Checked = true;
+        CountStates();
+        Choose(null);
+    }
+    private void Choose(Recognition? value)
+    {
+        Status = value;
+        Query = "";
+        Reset();
+    }
+    private void Reset()
+    {
+        ClearFeedback();
+        Selected.Clear();
+        Rows = Filter(Collection, Query, Status);
+        Page = 0;
+        Move(0);
+    }
+    private void Move(int delta)
+    {
+        Page = Math.Clamp(Page + delta, 0, Math.Max(0, (Rows.Length - 1) / Size));
+        Suggestions = Rows.Skip(Page * Size).Take(Size).ToDictionary(c => c, c => Suggest(Collection, c));
+    }
+    private void ClearFeedback() => Feedback = Manual = "";
+    private void Toggle(string code, bool value)
+    {
+        ClearFeedback();
+        if (value) Selected.Add(code); else Selected.Remove(code);
+    }
+    private void SelectAll(ChangeEventArgs args)
+    {
+        ClearFeedback();
+        Selected.Clear();
+        if (args.Value is true) Selected.UnionWith(Rows);
+    }
+    private string[] Selection() => Rows.Where(Selected.Contains).ToArray();
+    private void Correct(string code, string? hint) => Open([code], true, initial: hint);
+    private void Open(IEnumerable<string> codes, bool correction = false, bool clear = false, string? initial = null)
+    {
+        ClearFeedback();
+        Initial = initial ?? "";
+        ClearAll = clear;
+        try { Plan = Storage.PreviewUnknown(Collection, codes, correction); }
+        catch (InvalidDataException ex) { Feedback = ex.Message; }
+    }
+    private async Task Finish(string message)
+    {
+        Plan = null;
+        await Changed.InvokeAsync(message);
+        Feedback = message;
+    }
+    private async Task Export(bool download)
+    {
+        ClearFeedback();
+        var rows = Range switch { "selected" => Selection(), "filtered" => Rows, _ => Filter(Collection, "") };
+        if (rows.Length == 0) return;
+        var text = Text(Collection.Album, rows);
+        try
+        {
+            if (download) await UnknownExport.Download(JS, Collection.Album, text);
+            else await JS.InvokeVoidAsync("paniniTrade.copy", text);
+            Feedback = download ? "Ξεκίνησε η λήψη TXT." : "Η λίστα αντιγράφηκε.";
+        }
+        catch (JSException)
+        {
+            Feedback = download ? "Η λήψη δεν ξεκίνησε." : "Η αντιγραφή απέτυχε. Αντίγραψε το κείμενο χειροκίνητα.";
+            if (!download) { Manual = text; SelectManual = true; }
+        }
+    }
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!SelectManual || Manual.Length == 0) return;
+        SelectManual = false;
+        await JS.InvokeVoidAsync("paniniTrade.select", Area);
+    }
+}

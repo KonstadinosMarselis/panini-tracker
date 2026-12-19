@@ -11,6 +11,7 @@ namespace PaniniTracker.Core.Services
     public class CollectionService
     {
         private readonly AlbumDefinition album;
+        public AlbumDefinition Album => album;
         private Dictionary<string, StickerMetadata> metadata = new();
         public IReadOnlyDictionary<string, StickerMetadata> Metadata => metadata;
 

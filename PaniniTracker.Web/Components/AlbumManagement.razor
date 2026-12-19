@@ -3,6 +3,7 @@
 
 <HeadContent>
     <link rel="stylesheet" href="css/management.css" />
+    <link rel="stylesheet" href="css/unknown.css" />
     <link rel="stylesheet" href="css/restore.css" />
 </HeadContent>
 
@@ -91,7 +92,6 @@
         }
         else
         {
-            <button type="button" @onclick="ShowIgnored"><TrackerIcon Name="search" />Αναζήτηση και φίλτρα</button>
             @IgnoredList
         }
     </ManagementSection>
@@ -112,7 +112,6 @@
     [Parameter] public int BackupSelection { get; set; }
     [Parameter] public int IgnoredCount { get; set; }
     [Parameter] public RenderFragment? IgnoredList { get; set; }
-    [Parameter] public EventCallback ShowIgnored { get; set; }
     [Parameter] public bool HasMissing { get; set; }
     [Parameter] public bool HasExtraMissing { get; set; }
     [Parameter] public EventCallback ExportBackup { get; set; }
