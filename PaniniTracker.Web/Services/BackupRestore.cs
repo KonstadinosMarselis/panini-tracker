@@ -48,7 +48,7 @@ public sealed partial class AlbumStorageService
         return InspectBackup(album, current, json, fileName, expected);
     }
 
-    internal BackupPreview InspectBackup(AlbumDefinition album, CollectionService current, string json, string fileName, string? expected)
+    internal BackupPreview InspectBackup(AlbumDefinition album, CollectionService current, string json, string fileName, string? expected, AlbumCatalogService? catalog = null)
     {
         if (string.IsNullOrWhiteSpace(json)) throw new InvalidDataException("Το αρχείο είναι κενό.");
         if (Encoding.UTF8.GetByteCount(json) > BackupLimit)
@@ -77,6 +77,7 @@ public sealed partial class AlbumStorageService
             var source = version == null ? AlbumDefinition.Fifa : album;
             var data = Decode(source, json, true, out var expanded);
             if (source.Id != album.Id) throw Foreign(source.Name);
+            (catalog ?? new AlbumCatalogService(this)).CheckIdentity(album, data);
             return new BackupPreview(album, fileName, version, expanded, current, data, expected);
         }
         catch (Exception ex) when (ex is JsonException or InvalidOperationException or NotSupportedException)
@@ -116,10 +117,11 @@ public sealed partial class AlbumStorageService
         try
         {
             var actual = await browser.ReadRawAsync(key);
-            if (actual == payload && expected != null && actual != expected)
+            if (actual == payload && actual != expected)
             {
                 // Never overwrite an intervening edit during rollback.
-                await browser.TryWriteAsync(key, payload, expected);
+                if (expected == null) await browser.RemoveIfCurrentAsync(key, payload);
+                else await browser.TryWriteAsync(key, payload, expected);
                 actual = await browser.ReadRawAsync(key);
             }
             if (actual == expected)

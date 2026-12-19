@@ -125,13 +125,17 @@ public sealed partial class AlbumStorageService(BrowserStorageService browser)
 
     public async Task<SaveData?> ImportBackupAsync(AlbumDefinition album, string json, Func<Task<bool>> confirm)
     {
-        var data = Decode(album, json, allowLegacy: true);
-        if (!snapshots.TryGetValue(Key(album), out var current))
+        if (!TryRestoreSnapshot(album, out var saved))
             throw new InvalidDataException("Η συλλογή δεν φορτώθηκε.");
-        if (current != null && !await confirm())
+        var current = new CollectionService(album);
+        current.LoadData(saved);
+        var preview = PrepareBackup(album, current, json, "");
+        if (preview.Expected != null && !await confirm())
+        {
+            preview.Cancel();
             return null;
-        await WriteAsync(album, data, current);
-        return data;
+        }
+        return await RestoreAsync(album, current, preview);
     }
 
     // Only the two exact published layouts identify an untagged FIFA backup.

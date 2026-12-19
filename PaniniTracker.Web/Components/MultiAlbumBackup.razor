@@ -26,13 +26,13 @@
         </label>
     }
     <BusyLine Active="@(Busy && Plan == null)" />
-    @if (Info.Length > 0 && Plan == null)
+    @if (Info.Length > 0 && Plan == null && Info != Backups.LockReason)
     {
         <FeedbackNotice Kind="@Kind" Text="@Info" />
     }
 </section>
 
-<dialog class="multi-dialog" @ref="Panel" aria-labelledby="multi-title" aria-busy="@(Busy ? "true" : "false")" @onclose="Cancel">
+<dialog class="multi-dialog" @ref="Panel" aria-labelledby="multi-title" aria-busy="@(Busy ? "true" : "false")" @onclose="Cancel" @oncancel:preventDefault="Busy">
 @if (Plan != null)
 {
     <header>
@@ -69,7 +69,7 @@
                             @if (row.Album!.HasExtras) { <span> · Extra @p.Metrics[9].Incoming</span> }</small>
                             @if (Importing && row.Exists)
                             {
-                                <small>Πρόοδος @p.Metrics[3].Current → @p.Metrics[3].Incoming · Διπλά @p.Metrics[6].Current → @p.Metrics[6].Incoming</small>
+                                <small>Πρόοδος @p.Metrics[3].Current → @p.Metrics[3].Incoming · Διπλά @p.Available.Current → @p.Available.Incoming</small>
                             }
                         }
                     </span>
@@ -188,7 +188,7 @@
                     throw new InvalidDataException("Το ενιαίο αντίγραφο υπερβαίνει τα 10 MB.");
                 await using var stream = file.OpenReadStream(MultiAlbumBackupService.Limit);
                 using var reader = new StreamReader(stream, new System.Text.UTF8Encoding(false, true));
-                Plan = await Backups.PreviewAsync(await reader.ReadToEndAsync(), Editing);
+                Plan = await Backups.PreviewDialogAsync(await reader.ReadToEndAsync(), Editing);
             }
             Show = true;
         }
@@ -261,7 +261,13 @@
             Info = $"Η επαναφορά ολοκληρώθηκε για {string.Join(", ", Chosen.Select(r => r.Name))}. {result.PreferenceError}";
             await Changed.InvokeAsync(result);
         }
-        catch (Exception ex) { Kind = "error"; Info = Error(ex); }
+        catch (Exception ex)
+        {
+            Kind = "error";
+            Info = Error(ex);
+            if (Backups.LockReason != null && !Disposed)
+                await Changed.InvokeAsync(new MultiResult([], null));
+        }
         finally { Restoring = Busy = false; Plan = null; await Close(); }
     }
 

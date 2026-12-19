@@ -20,6 +20,7 @@ public sealed class BackupPreview
     public string AlbumName { get; }
     public int? Version { get; }
     public bool Expanded { get; }
+    public BackupMetric Available { get; }
     public IReadOnlyList<BackupMetric> Metrics { get; }
     public IReadOnlyList<BackupWarning> Warnings { get; }
 
@@ -48,13 +49,14 @@ public sealed class BackupPreview
         Add("Ολοκλήρωση", $"{current.GetSummary().CompletionPercentage:0.#}%", $"{next.GetSummary().CompletionPercentage:0.#}%");
         Add("Μοναδικοί αποκτημένοι κωδικοί", a.All.Owned, b.All.Owned);
         Add("Συνολικά αντίτυπα", a.All.Copies, b.All.Copies);
-        // Match the dashboard even for historical duplicate codes outside the current list.
-        static int[] Available(CollectionService c) =>
+        // Keep historical totals visible separately from exchangeable album copies.
+        static int[] IncludingHistorical(CollectionService c) =>
             c.DuplicateStickers.Keys.Select(c.AvailableDuplicates).Where(n => n > 0).ToArray();
-        var left = Available(current);
-        var right = Available(next);
-        Add("Διαθέσιμα διπλά", left.Sum(), right.Sum());
-        Add("Κωδικοί με διπλά", left.Length, right.Length);
+        var left = IncludingHistorical(current);
+        var right = IncludingHistorical(next);
+        bool outside = left.Sum() != current.GetTotalDuplicates() || right.Sum() != next.GetTotalDuplicates();
+        Add(outside ? "Διπλά μαζί με εκτός λίστας" : "Διαθέσιμα διπλά", left.Sum(), right.Sum());
+        Add(outside ? "Κωδικοί με διπλά μαζί με εκτός λίστας" : "Κωδικοί με διπλά", left.Length, right.Length);
         Add("Μη αναγνωρισμένοι", current.IgnoredCodes.Count, next.IgnoredCodes.Count);
         if (album.HasExtras)
         {
@@ -63,6 +65,8 @@ public sealed class BackupPreview
             foreach (var category in new[] { StickerEdition.Rare, StickerEdition.SuperRare })
                 Add(category, current.GetCategorySummary(category).Owned, next.GetCategorySummary(category).Owned);
         }
+        Available = new("Διαθέσιμα διπλά", current.GetTotalDuplicates().ToString(), next.GetTotalDuplicates().ToString());
+        if (outside) metrics.Add(Available);
         Metrics = metrics.AsReadOnly();
 
         var warnings = new List<BackupWarning>();
@@ -80,7 +84,7 @@ public sealed class BackupPreview
         Warn("Αλλαγές στη λίστα άλμπουμ", current.AllStickers.Except(next.AllStickers).Select(c => $"− {c}")
             .Concat(next.AllStickers.Except(current.AllStickers).Select(c => $"+ {c}")));
         Warn("Αλλαγές σελίδας ή κατηγορίας", current.AllStickers.Intersect(next.AllStickers)
-            .Where(c => current.StickerPages.GetValueOrDefault(c) != next.StickerPages.GetValueOrDefault(c)
+            .Where(c => current.StickerPages.TryGetValue(c, out var oldPage) != next.StickerPages.TryGetValue(c, out var newPage) || oldPage != newPage
                 || !Equals(current.Metadata.GetValueOrDefault(c), next.Metadata.GetValueOrDefault(c))));
         Warn("Μη αναγνωρισμένοι που θα αφαιρεθούν", current.IgnoredCodes.Except(next.IgnoredCodes));
         Warn("Διπλά χωρίς αποκτημένο ή εκτός λίστας · διατηρούνται", next.DuplicateStickers.Keys

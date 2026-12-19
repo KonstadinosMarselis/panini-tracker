@@ -36,6 +36,7 @@ public sealed class MultiPreview
     public IReadOnlyList<AlbumChoice> Rows { get; }
     public DateTimeOffset? Created { get; }
     public BackupAppearance? Appearance { get; }
+    internal BackupAppearance? OriginalAppearance { get; set; }
     private int consumed;
     internal bool Consume() => Interlocked.Exchange(ref consumed, 1) == 0;
     public void Cancel() => Consume();
@@ -112,25 +113,6 @@ public sealed class MultiAlbumBackupService(AlbumStorageService storage, Browser
         }
     }
 
-    // Only reject an identifiable foreign catalogue. A custom list is authoritative.
-    private readonly Dictionary<string, HashSet<string>> defaults = new();
-    private void CheckIdentity(AlbumDefinition album, string json)
-    {
-        var data = JsonSerializer.Deserialize<AlbumSaveData>(json)!.Data;
-        foreach (var other in catalog.Albums.Where(a => a.Id != album.Id && a.ListResource != null))
-        {
-            if (!defaults.TryGetValue(other.Id, out var codes))
-            {
-                var collection = new CollectionService(other);
-                collection.ImportAlbumList(AlbumCatalogService.ReadList(other));
-                defaults[other.Id] = codes = collection.AllStickers;
-            }
-            if (codes.SetEquals(data.All) || (other.Id == AlbumDefinition.Fifa.Id &&
-                codes.Where(c => !AlbumDefinition.IsCocaColaCode(c)).ToHashSet().SetEquals(data.All)))
-                throw new InvalidDataException($"Οι κωδικοί ανήκουν στο {other.Name}.");
-        }
-    }
-
     private async Task<AlbumChoice> Inspect(string id, string? incoming, string? editing)
     {
         var album = catalog.Find(id);
@@ -150,11 +132,10 @@ public sealed class MultiAlbumBackupService(AlbumStorageService storage, Browser
             var current = new CollectionService(album);
             if ((row.Raw ?? row.Legacy) is string saved)
             {
-                var inspected = storage.InspectBackup(album, current, saved, "", row.Raw);
+                var inspected = storage.InspectBackup(album, current, saved, "", row.Raw, catalog);
                 if (row.Raw != null && inspected.Version == null)
                     throw new InvalidDataException("Μη έγκυρη τοπική μορφή άλμπουμ.");
                 row.CurrentJson = inspected.Payload;
-                CheckIdentity(album, inspected.Payload);
                 current.LoadData(JsonSerializer.Deserialize<AlbumSaveData>(inspected.Payload)!.Data);
             }
             else if (incoming == null)
@@ -162,9 +143,8 @@ public sealed class MultiAlbumBackupService(AlbumStorageService storage, Browser
                 row.Error = "Δεν υπάρχει αποθηκευμένη συλλογή.";
                 return row;
             }
-            row.Preview = storage.InspectBackup(album, current, incoming ?? row.CurrentJson!, "", row.Raw);
+            row.Preview = storage.InspectBackup(album, current, incoming ?? row.CurrentJson!, "", row.Raw, catalog);
             if (row.Preview.Version == null) throw new InvalidDataException("Λείπει η έκδοση του άλμπουμ.");
-            CheckIdentity(album, row.Preview.Payload);
             if (Encoding.UTF8.GetByteCount(row.Preview.Payload) > AlbumStorageService.BackupLimit)
                 throw new InvalidDataException("Η συλλογή υπερβαίνει τα 5 MB.");
         }
@@ -198,6 +178,17 @@ public sealed class MultiAlbumBackupService(AlbumStorageService storage, Browser
         return new(rows, file.CreatedAt, file.Appearance);
     }
 
+    // The interactive dialog captures persisted values before presenting the options.
+    public async Task<MultiPreview> PreviewDialogAsync(string json, string? editing = null)
+    {
+        var preview = await PreviewAsync(json, editing);
+        if (preview.Appearance is { } prefs)
+            preview.OriginalAppearance = new(
+                prefs.Theme == null ? null : await browser.ReadRawAsync(ThemeService.Key),
+                prefs.View == null ? null : await browser.ReadRawAsync(CollectionViewPreference.Key));
+        return preview;
+    }
+
     private static AlbumChoice[] Select(MultiPreview preview, IEnumerable<string> selected)
     {
         var ids = selected.ToHashSet();
@@ -228,8 +219,13 @@ public sealed class MultiAlbumBackupService(AlbumStorageService storage, Browser
     public async Task<string> ExportAsync(MultiPreview preview, IEnumerable<string> selected, bool preferences)
     {
         var rows = Select(preview, selected);
-        foreach (var row in rows) await CheckCurrent(row);
-        return Pack(rows, preferences ? await Preferences() : null)
+        string? backup = null;
+        await edits.RunAsync(async () =>
+        {
+            foreach (var row in rows) await CheckCurrent(row);
+            backup = Pack(rows, preferences ? await Preferences() : null);
+        });
+        return backup
             ?? throw new InvalidDataException("Δεν υπάρχει αποθηκευμένη συλλογή για λήψη.");
     }
 
@@ -247,6 +243,10 @@ public sealed class MultiAlbumBackupService(AlbumStorageService storage, Browser
             // Payloads and originals are immutable serialized strings from the validated preview.
             var recovery = Pack(rows, null);
             foreach (var row in rows) await CheckCurrent(row);
+            if (preview.OriginalAppearance is { } original &&
+                ((applyTheme && preview.Appearance?.Theme != null && await browser.ReadRawAsync(ThemeService.Key) != original.Theme) ||
+                 (applyView && preview.Appearance?.View != null && await browser.ReadRawAsync(CollectionViewPreference.Key) != original.View)))
+                throw new InvalidDataException("Οι ρυθμίσεις εμφάνισης άλλαξαν. Άνοιξε ξανά την προεπισκόπηση.");
             var attempted = new List<AlbumChoice>();
             try
             {
@@ -281,6 +281,8 @@ public sealed class MultiAlbumBackupService(AlbumStorageService storage, Browser
                         "Η επεξεργασία αποκλείστηκε. Έλεγξε τις συλλογές πριν συνεχίσεις.";
                     throw new InvalidDataException(LockReason, ex);
                 }
+                if (attempted.Count > 0)
+                    throw new InvalidDataException("Η επαναφορά απέτυχε. Επαληθεύτηκε η προηγούμενη κατάσταση για τα άλμπουμ που επιχειρήθηκε να αποθηκευτούν. Κάνε νέα σύγκριση.", ex);
                 throw new InvalidDataException((ex is InvalidDataException ? ex.Message : "Αποτυχία εγγραφής. Έλεγξε τον χώρο αποθήκευσης.") +
                     " Δεν διατηρήθηκαν αλλαγές της επαναφοράς. Κάνε νέα σύγκριση.", ex);
             }
@@ -321,8 +323,12 @@ public sealed class MultiAlbumBackupService(AlbumStorageService storage, Browser
                 if (actual == row.Raw) continue;
                 if (actual == row.Preview!.Payload)
                 {
-                    if (row.Raw == null) await browser.RemoveIfCurrentAsync(row.Key, actual);
-                    else await browser.TryWriteAsync(row.Key, actual, row.Raw);
+                    try
+                    {
+                        if (row.Raw == null) await browser.RemoveIfCurrentAsync(row.Key, actual);
+                        else await browser.TryWriteAsync(row.Key, actual, row.Raw);
+                    }
+                    catch (JSException) { /* A write may have completed before interop failed. */ }
                     if (await browser.ReadRawAsync(row.Key) == row.Raw) continue;
                 }
             }

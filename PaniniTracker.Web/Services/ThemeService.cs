@@ -4,6 +4,7 @@ namespace PaniniTracker.Web.Services;
 
 public sealed class ThemeService(IJSRuntime js)
 {
+    internal const string Key = "panini_theme";
     public const string Default = "midnight";
     public static IReadOnlyList<string> Options { get; } =
         Array.AsReadOnly(new[] { Default, "light", "ocean", "emerald", "sunset", "royal", "graphite" });
@@ -15,7 +16,7 @@ public sealed class ThemeService(IJSRuntime js)
 
     public async Task<string?> StoredAsync()
     {
-        var value = await js.InvokeAsync<string?>("localStorage.getItem", "panini_theme");
+        var value = await js.InvokeAsync<string?>("localStorage.getItem", Key);
         return value != null && Options.Contains(value) ? value : null;
     }
 

@@ -10,6 +10,24 @@ public sealed class AlbumCatalogService(AlbumStorageService storage)
 
     public AlbumDefinition? Find(string? id) => Albums.FirstOrDefault(a => a.Id == id);
 
+    // Only reject an identifiable foreign catalogue. A custom list is authoritative.
+    private readonly Dictionary<string, HashSet<string>> defaults = new();
+    internal void CheckIdentity(AlbumDefinition album, SaveData data)
+    {
+        foreach (var other in Albums.Where(a => a.Id != album.Id && a.ListResource != null))
+        {
+            if (!defaults.TryGetValue(other.Id, out var codes))
+            {
+                var collection = new CollectionService(other);
+                collection.ImportAlbumList(AlbumCatalogService.ReadList(other));
+                defaults[other.Id] = codes = collection.AllStickers;
+            }
+            if (codes.SetEquals(data.All) || (other.Id == AlbumDefinition.Fifa.Id &&
+                codes.Where(c => !AlbumDefinition.IsCocaColaCode(c)).ToHashSet().SetEquals(data.All)))
+                throw new InvalidDataException($"Το αντίγραφο ασφαλείας αφορά διαφορετικό άλμπουμ. Οι κωδικοί ανήκουν στο {other.Name}.");
+        }
+    }
+
     private AlbumDefinition RequireAvailable(string id) =>
         Find(id) is { IsAvailable: true } album ? album :
             throw new InvalidDataException("Το άλμπουμ δεν είναι διαθέσιμο.");
