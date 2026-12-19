@@ -6,7 +6,7 @@
         <div class="insight-card overview-ring">
             <h2>Βασική συλλογή · @Data.Base.Total</h2>
             <div class="completion-ring" style="--filled:@(Data.Base.Percent.ToString(CultureInfo.InvariantCulture))%">
-                <strong>@Data.Base.Percent.ToString("0.#")%</strong>
+                <strong>@Data.Base.Percent.ToString("0.#", CultureInfo.InvariantCulture).Replace('.', ',')%</strong>
             </div>
             <div class="ring-key">
                 <span>✓ Αποκτημένα <b>@Data.Base.Owned</b></span>
@@ -22,7 +22,7 @@
     </section>
     @if (Data.LooseCodes > 0)
     {
-        <p role="note">Κωδικοί μόνο στα διπλά (@Data.LooseCodes). Στα φυσικά αντίτυπα μετρούν όλα τα αντίτυπα. Στα διαθέσιμα διπλά κρατείται ένα ανά κωδικό. Η πρόοδος βασίζεται στις εγγραφές αποκτημένων.</p>
+        <p role="note">Κωδικοί μόνο στα διπλά (@Data.LooseCodes). Στα συνολικά αντίτυπα μετρούν όλα τα αντίτυπα. Στα διαθέσιμα διπλά κρατείται ένα ανά κωδικό. Η πρόοδος βασίζεται στις εγγραφές αποκτημένων.</p>
     }
 
     <div class="insight-pair">
@@ -66,7 +66,7 @@
 
     <div class="report-stack">
         <section class="insight-card page-report">
-            <h2>Σελίδες · @Data.PagePercent.ToString("0.#")%</h2>
+            <h2>Σελίδες · @Data.PagePercent.ToString("0.#", CultureInfo.InvariantCulture).Replace('.', ',')%</h2>
             <p>@Data.CompletedPages από @Data.Pages.Length ολοκληρωμένες · @Remaining(Data.Pages.Length - Data.CompletedPages)</p>
             <StatisticsBars Rows="@(Expanded ? Data.Pages : Data.Pages.Take(PreviewSize))" Open="Open" />
             @if (Data.Pages.Length > PreviewSize)
@@ -94,7 +94,7 @@
         <h2>Διαθέσιμα διπλά · @Data.All.Duplicates σε @Data.DuplicateCodes @(Data.DuplicateCodes == 1 ? "κωδικό" : "κωδικούς")</h2>
         @if (Data.DuplicateCodes == 0)
         {
-            <p>Δεν υπάρχουν διαθέσιμα διπλά.</p>
+            <EmptyState Icon="duplicates" Title="Δεν έχεις διαθέσιμα διπλά" Description="Τα επιπλέον αντίτυπα θα εμφανίζονται εδώ." />
         }
         else
         {
@@ -134,7 +134,7 @@
     [
         ("Μοναδικοί αποκτημένοι κωδικοί", $"{Data.All.Owned}",
             Data.Extras.Total > 0 ? $"{Basic} + {Data.Extras.Owned} Extra" : Basic),
-        ("Φυσικά αντίτυπα", $"{Data.All.Copies}", Physical),
+        ("Συνολικά αντίτυπα", $"{Data.All.Copies}", Physical),
         ("Διαθέσιμα διπλά", $"{Data.All.Duplicates}",
             Data.DuplicateCodes == 1 ? "Σε 1 κωδικό" : $"Σε {Data.DuplicateCodes} διαφορετικούς κωδικούς"),
         ("Κωδικοί με διπλά", $"{Data.DuplicateCodes}",

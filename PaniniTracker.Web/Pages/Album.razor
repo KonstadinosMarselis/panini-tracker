@@ -1,4 +1,4 @@
-﻿@page "/album"
+@page "/album"
 @page "/album/{AlbumId}"
 @using PaniniTracker.Web.Services
 @inject AlbumCatalogService Catalog
@@ -18,7 +18,7 @@ else
     <PageTitle>Panini Tracker</PageTitle>
     <div class="app-shell">
         <h1>@(Catalog.Find(AlbumId)?.Name ?? "Το άλμπουμ δεν βρέθηκε")</h1>
-        <p>@(Catalog.Find(AlbumId) == null ? "Ελέγξτε τη διεύθυνση ή επιλέξτε μια συλλογή." : "Σύντομα διαθέσιμο")</p>
+        <p>@(Catalog.Find(AlbumId) == null ? "Έλεγξε τη διεύθυνση ή επίλεξε μια συλλογή." : "Σύντομα διαθέσιμο")</p>
     </div>
 }
 @code {

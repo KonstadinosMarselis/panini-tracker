@@ -2,7 +2,6 @@ using Microsoft.AspNetCore.Components.Web;
 using Microsoft.AspNetCore.Components.WebAssembly.Hosting;
 using PaniniTracker.Web;
 using PaniniTracker.Web.Services;
-using Blazor.DownloadFileFast;
 
 var builder = WebAssemblyHostBuilder.CreateDefault(args);
 

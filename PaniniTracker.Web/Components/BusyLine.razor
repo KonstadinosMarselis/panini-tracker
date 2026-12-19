@@ -1,0 +1,9 @@
+@if (Active)
+{
+    <p class="busy-line" role="status">@Label</p>
+}
+
+@code {
+    [Parameter] public bool Active { get; set; }
+    [Parameter] public string Label { get; set; } = "Επεξεργασία…";
+}

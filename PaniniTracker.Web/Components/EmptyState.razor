@@ -1,0 +1,16 @@
+<div class="empty" role="status">
+    <TrackerIcon Name="@Icon" />
+    <strong>@Title</strong>
+    <p>@Description</p>
+    @if (Clear.HasDelegate)
+    {
+        <button @onclick="Clear">Καθαρισμός φίλτρων</button>
+    }
+</div>
+
+@code {
+    [Parameter] public string Icon { get; set; } = "search";
+    [Parameter] public string Title { get; set; } = "";
+    [Parameter] public string Description { get; set; } = "";
+    [Parameter] public EventCallback Clear { get; set; }
+}

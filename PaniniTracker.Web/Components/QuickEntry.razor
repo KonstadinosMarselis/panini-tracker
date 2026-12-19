@@ -1,40 +1,38 @@
-<section class="panel quick">
+@using PaniniTracker.Web.Services
+<section class="panel quick" aria-busy="@(Guard.Busy ? "true" : "false")">
     <label for="quick-codes"><TrackerIcon Name="bolt" />Γρήγορη καταχώριση</label>
-    <textarea id="quick-codes" autocorrect="off" autocapitalize="characters" spellcheck="false" rows="1" @bind:get="Value" @bind:set="SetValue" placeholder="@Example"></textarea>
+    <textarea readonly="@Guard.Busy" id="quick-codes" autocorrect="off" autocapitalize="characters" spellcheck="false" rows="1" @bind:get="Value" @bind:set="SetValue" placeholder="@Example"></textarea>
     <span class="quick-example" aria-hidden="true">@MobileExample</span>
     <div class="actions">
-        <button class="primary" disabled="@Saving" @onclick="() => Submit(OnAdd)">Προσθήκη</button>
-        <button class="danger" disabled="@Saving" @onclick="() => Submit(OnRemove)">Αφαίρεση</button>
-        <button class="clear" title="Καθαρισμός πεδίου" aria-label="Καθαρισμός πεδίου" @onclick="OnClear">
+        <button class="primary" disabled="@Guard.Busy" @onclick="() => Submit(true)">Προσθήκη</button>
+        <button class="danger" disabled="@Guard.Busy" @onclick="() => Submit(false)">Αφαίρεση</button>
+        <button class="clear" title="Καθαρισμός πεδίου" aria-label="Καθαρισμός πεδίου" disabled="@Guard.Busy" @onclick="Clear">
             <TrackerIcon Name="clear" />
         </button>
     </div>
+    <BusyLine Active="Guard.Busy" Label="Αποθήκευση…" />
 </section>
 
 @code {
     [Parameter] public string MobileExample { get; set; } = "";
-    private bool Saving;
-    private EventCallback LastAction;
-    private string? LastValue;
-    private long SubmittedAt;
+    private readonly QuickGuard Guard = new();
+    private Task Submit(bool adding) => Guard.SubmitAsync(Value, adding, Submitted.InvokeAsync, Environment.TickCount64);
 
-    private async Task Submit(EventCallback action)
+    private Task SetValue(string value)
     {
-        var now = Environment.TickCount64;
-        if (Saving || (LastAction.Equals(action) && Value == LastValue && now - SubmittedAt < 400)) return;
-        Saving = true;
-        LastAction = action;
-        LastValue = Value;
-        SubmittedAt = now;
-        try { await action.InvokeAsync(); }
-        finally { Saving = false; }
+        Guard.Edited();
+        return ValueChanged.InvokeAsync(value);
     }
 
-    private Task SetValue(string value) => ValueChanged.InvokeAsync(value);
+    private Task Clear()
+    {
+        Guard.Edited();
+        return OnClear.InvokeAsync();
+    }
+
     [Parameter] public string Example { get; set; } = "";
     [Parameter] public string Value { get; set; } = "";
     [Parameter] public EventCallback<string> ValueChanged { get; set; }
-    [Parameter] public EventCallback OnAdd { get; set; }
-    [Parameter] public EventCallback OnRemove { get; set; }
+    [Parameter] public EventCallback<QuickAttempt> Submitted { get; set; }
     [Parameter] public EventCallback OnClear { get; set; }
 }

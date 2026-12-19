@@ -28,17 +28,13 @@
 
 <body>
     <div id="app">
-        <svg class="loading-progress">
-            <circle r="40%" cx="50%" cy="50%" />
-            <circle r="40%" cx="50%" cy="50%" />
-        </svg>
-        <div class="loading-progress-text"></div>
+        <p class="busy-line startup" role="status">Φόρτωση του Panini Tracker…</p>
     </div>
 
     <div id="blazor-error-ui">
-        An unhandled error has occurred.
-        <a href="" class="reload">Reload</a>
-        <a class="dismiss">🗙</a>
+        Παρουσιάστηκε απρόσμενο σφάλμα.
+        <a href="" class="reload">Επαναφόρτωση</a>
+        <button class="dismiss" aria-label="Κλείσιμο σφάλματος">×</button>
     </div>
     <script>
         window.paniniReveal = element => {

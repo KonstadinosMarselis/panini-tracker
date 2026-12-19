@@ -46,7 +46,7 @@
                         }
                         <dt>Διαθέσιμα διπλά</dt><dd>@preview.Available</dd>
                         <dt>Κωδικοί με διπλά</dt><dd>@preview.DuplicateCodes</dd>
-                        <dt>Φυσικά αντίτυπα συνολικά</dt><dd>@preview.Physical</dd>
+                        <dt>Συνολικά αντίτυπα</dt><dd>@preview.Physical</dd>
                         <dt>Μη αναγνωρισμένοι</dt><dd>@preview.Unknown</dd>
                     </dl>
                 </section>
@@ -81,7 +81,7 @@
         <footer>
             @if (!Final)
             {
-                <button disabled="@Busy" @onclick="Download"><TrackerIcon Name="download" />Λήψη JSON backup</button>
+                <button disabled="@Busy" @onclick="Download"><TrackerIcon Name="download" />Λήψη αντιγράφου ασφαλείας JSON</button>
             }
             else
             {

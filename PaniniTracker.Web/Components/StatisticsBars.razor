@@ -14,7 +14,7 @@
                 }
                 else
                 {
-                    <strong>@row.Owned/@row.Total · @row.Percent.ToString("0.#")%</strong>
+                    <strong>@row.Owned/@row.Total · @row.Percent.ToString("0.#", CultureInfo.InvariantCulture).Replace('.', ',')%</strong>
                 }
             </button>
             @if (!Copies)
@@ -34,7 +34,7 @@
     }
     @if (!Rows.Any())
     {
-        <p>Δεν υπάρχουν εγγραφές.</p>
+        <EmptyState Icon="stats" Title="Δεν υπάρχουν στοιχεία" Description="Δεν υπάρχουν καταχωρίσεις για αυτή την ενότητα." />
     }
 </div>
 

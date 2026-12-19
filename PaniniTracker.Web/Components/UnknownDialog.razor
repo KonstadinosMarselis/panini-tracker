@@ -76,7 +76,11 @@
             <small>Το TXT είναι λίστα για αναφορά. Δεν υποστηρίζει αυτόματη επαναφορά.</small>
         }
     }
-    <p role="status">@Message</p>
+    @if (Message.Length > 0)
+    {
+        <FeedbackNotice Kind="@(Failed || DownloadFailed ? "error" : "success")" Text="@Message" />
+    }
+    <BusyLine Active="Busy" Label="Αποθήκευση…" />
     <footer class="unknown-tools">
         <button disabled="@Busy" @onclick="Cancel">Ακύρωση</button>
         <button class="@(Plan.Correction ? "primary" : "remove")" disabled="@(Busy || Failed || Plan.Correction && Target == null)"
@@ -92,7 +96,7 @@
     [Parameter] public EventCallback Closed { get; set; }
     [Parameter] public EventCallback<string> Finished { get; set; }
     private ElementReference Panel;
-    private bool Busy, Failed, Add, Disposed;
+    private bool Busy, Failed, DownloadFailed, Add, Disposed;
     private string Input = "", Message = "";
     private string[] Hints = [];
     private CorrectionTarget? Target;
@@ -123,9 +127,10 @@
         try
         {
             await UnknownExport.Download(JS, Collection.Album, Text(Collection.Album, Plan.Sources));
+            DownloadFailed = false;
             Message = "Ξεκίνησε η λήψη TXT.";
         }
-        catch (JSException) { Message = "Η λήψη δεν ξεκίνησε."; }
+        catch (JSException) { DownloadFailed = true; Message = "Η λήψη δεν ξεκίνησε."; }
     }
     private async Task Confirm()
     {

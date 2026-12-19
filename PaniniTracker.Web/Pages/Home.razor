@@ -43,7 +43,7 @@
                         {
                             <div class="album-count">
                                 <span><b>@summary.Owned</b> / @summary.Total αυτοκόλλητα</span>
-                                <strong>@(summary.CompletionPercentage.ToString("0.#"))%</strong>
+                                <strong>@(summary.CompletionPercentage.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture).Replace('.', ','))%</strong>
                             </div>
                             <progress max="100" value="@summary.CompletionPercentage.ToString(System.Globalization.CultureInfo.InvariantCulture)"
                                       aria-label="Ολοκλήρωση συλλογής"></progress>
@@ -67,6 +67,7 @@
         }
     </div>
     <MultiAlbumBackup Changed="RefreshAlbums" />
+    <AppAbout />
 </main>
 
 @code {

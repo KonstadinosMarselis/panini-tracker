@@ -47,7 +47,7 @@ public sealed class BackupPreview
         Add("Βασικές ελλείψεις", a.Base.Missing, b.Base.Missing);
         Add("Ολοκλήρωση", $"{current.GetSummary().CompletionPercentage:0.#}%", $"{next.GetSummary().CompletionPercentage:0.#}%");
         Add("Μοναδικοί αποκτημένοι κωδικοί", a.All.Owned, b.All.Owned);
-        Add("Φυσικά αντίτυπα", a.All.Copies, b.All.Copies);
+        Add("Συνολικά αντίτυπα", a.All.Copies, b.All.Copies);
         // Match the dashboard even for historical duplicate codes outside the current list.
         static int[] Available(CollectionService c) =>
             c.DuplicateStickers.Keys.Select(c.AvailableDuplicates).Where(n => n > 0).ToArray();

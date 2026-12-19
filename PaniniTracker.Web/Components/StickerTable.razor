@@ -47,7 +47,7 @@
                 @if (!ReadOnly)
                 {
                     <th>Κατάσταση</th>
-                    <th>@(DuplicatesOnly ? "Διπλά" : "Ποσότητα")</th>
+                    <th aria-label="@(DuplicatesOnly ? "Διαθέσιμα διπλά" : "Συνολικά αντίτυπα")">@(DuplicatesOnly ? "Διπλά" : "Ποσότητα")</th>
                 }
             </tr>
         </thead>
@@ -87,7 +87,7 @@
     </table>
     @if (SortedRows.Count == 0)
     {
-        <p class="empty">Δεν υπάρχουν εγγραφές.</p>
+        @EmptyContent
     }
 </div>
 @if (SortedRows.Count > Size)
@@ -96,6 +96,7 @@
 }
 
 @code {
+    [Parameter] public RenderFragment? EmptyContent { get; set; }
     [Parameter] public List<StickerRow> Rows { get; set; } = new();
     [Parameter, EditorRequired] public CollectionService Collection { get; set; } = default!;
     [Parameter] public bool ReadOnly { get; set; }

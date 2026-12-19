@@ -7,7 +7,7 @@
 <section class="multi-tools" aria-label="Αντίγραφα πολλαπλών άλμπουμ">
     @if (Backups.LockReason != null)
     {
-        <p role="alert">@Backups.LockReason</p>
+        <FeedbackNotice Kind="error" Text="@Backups.LockReason" />
         @if (Backups.Recovery != null)
         {
             <button @onclick="Recover"><TrackerIcon Name="download" />Λήψη αντιγράφου ανάκτησης</button>
@@ -25,9 +25,10 @@
             <InputFile @key="Picker" disabled="@Busy" aria-label="Επαναφορά πολλαπλών άλμπουμ" OnChange="StartImport" />
         </label>
     }
+    <BusyLine Active="@(Busy && Plan == null)" />
     @if (Info.Length > 0 && Plan == null)
     {
-        <p role="status">@Info</p>
+        <FeedbackNotice Kind="@Kind" Text="@Info" />
     }
 </section>
 
@@ -125,7 +126,8 @@
             <label><input type="checkbox" disabled="@(Busy || Selected.Count == 0)" @bind="Accepted" />
                 Κατανοώ ότι τα υπάρχοντα δεδομένα των επιλεγμένων άλμπουμ θα αντικατασταθούν.</label>
         }
-        @if (Info.Length > 0) { <p role="status">@Info</p> }
+        <BusyLine Active="Busy" Label="@(Restoring ? "Επαναφορά…" : "Δημιουργία αντιγράφου…")" />
+        @if (Info.Length > 0) { <FeedbackNotice Kind="@Kind" Text="@Info" /> }
         <div>
             <button disabled="@Busy" @onclick="Cancel">Ακύρωση</button>
             <button class="primary" disabled="@(Busy || Selected.Count == 0 || (Importing && !Accepted))"
@@ -144,6 +146,8 @@
     private readonly HashSet<string> Selected = new();
     private bool Busy, Accepted, IncludeSettings, ApplyTheme, ApplyView, Disposed, Show;
     private int Picker;
+    private string Kind = "info";
+    private bool Restoring;
     private string Info = "", Filename = "";
     private bool Importing => Plan?.Created != null;
     private IEnumerable<AlbumChoice> Chosen => Plan!.Rows.Where(r => Selected.Contains(r.Id));
@@ -188,7 +192,7 @@
             }
             Show = true;
         }
-        catch (Exception ex) { Info = Error(ex); }
+        catch (Exception ex) { Kind = "error"; Info = Error(ex); }
         finally { Busy = false; Picker++; }
     }
 
@@ -220,13 +224,14 @@
     private async Task Save(string scope, string json)
     {
         await JS.InvokeVoidAsync("downloadFile", MultiAlbumBackupService.Filename(scope), json, "application/json");
+        Kind = "success";
         Info = "Ξεκίνησε η λήψη του ενιαίου αντιγράφου.";
     }
 
     private async Task Recover()
     {
         try { await Save("recovery", Backups.Recovery!); }
-        catch (Exception ex) { Info = Error(ex); }
+        catch (Exception ex) { Kind = "error"; Info = Error(ex); }
     }
 
     private async Task Download()
@@ -239,7 +244,7 @@
             await Save(Importing ? "before-restore" : AllSelected ? "all-albums" : "selected-albums", json);
             if (!Importing) { Plan = null; await Close(); }
         }
-        catch (Exception ex) { Info = Error(ex); }
+        catch (Exception ex) { Kind = "error"; Info = Error(ex); }
         finally { Busy = false; }
     }
 
@@ -247,15 +252,17 @@
     {
         if (!Importing) { await Download(); return; }
         if (Busy || !Accepted || Plan == null || Selected.Count == 0) return;
+        Restoring = true;
         Busy = true;
         try
         {
             var result = await Backups.RestoreAsync(Plan, Selected, ApplyTheme, ApplyView, () => !Disposed);
+            Kind = string.IsNullOrEmpty(result.PreferenceError) ? "success" : "warning";
             Info = $"Η επαναφορά ολοκληρώθηκε για {string.Join(", ", Chosen.Select(r => r.Name))}. {result.PreferenceError}";
             await Changed.InvokeAsync(result);
         }
-        catch (Exception ex) { Info = Error(ex); }
-        finally { Busy = false; Plan = null; await Close(); }
+        catch (Exception ex) { Kind = "error"; Info = Error(ex); }
+        finally { Restoring = Busy = false; Plan = null; await Close(); }
     }
 
     public async ValueTask DisposeAsync()

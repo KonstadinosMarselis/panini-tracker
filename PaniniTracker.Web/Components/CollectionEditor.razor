@@ -17,24 +17,24 @@
         @if (CanEdit)
         {
             <QuickEntry @bind-Value="InputText" Example="@Album.InputExample" MobileExample="@MobileExample"
-                        OnAdd="AddOwned" OnRemove="RemoveOwned" OnClear="ClearInput" />
+                        Submitted="SubmitQuick" OnClear="ClearInput" />
         }
     }
     else
     {
         <h1>@Album.Name</h1>
+        <BusyLine Active="Loading" Label="Φόρτωση συλλογής…" />
     }
 
     @if (Message.Length > 0)
     {
-        <div class="message @Notice" role="status">
-            <span><strong>@NoticeLabel</strong> @Message</span>
+        <FeedbackNotice @key="MessageId" Kind="@Notice" Text="@Message" Dismiss="@(Ready ? EventCallback.Factory.Create(this, Dismiss) : default)"
+                        Temporary="@(Message != ResetDone && Ready && CanEdit && Pending == null)">
             @if (Message == ResetDone)
             {
                 <button class="reset-jump" @onclick="GoToMissing">Μετάβαση στις Ελλείψεις</button>
             }
-            <button aria-label="Κλείσιμο μηνύματος" @onclick="Dismiss"><TrackerIcon Name="clear" /></button>
-        </div>
+        </FeedbackNotice>
     }
 
     @if (Ready && !CanEdit)
@@ -56,6 +56,8 @@
             <CollectionNav Active="@MainTab" Selected="Navigate" />
             @if (ActiveTab == "manage")
             {
+                <BusyLine Active="Reading" Label="Εισαγωγή αρχείου…" />
+                <div class="management-host" inert="@Reading" aria-busy="@(Reading ? "true" : "false")">
                 <AlbumManagement Album="Album" AlbumsChanged="AlbumsChanged" BackupSelection="Selection" IgnoredCount="Collection.IgnoredCodes.Count"
                     ExportBackup="ExportBackup" ExportMissing="DownloadMissing" OpenTrade="FromManagement"
                     HasMissing="HasMissing(false)" HasExtraMissing="HasMissing(true)"
@@ -68,6 +70,7 @@
                         <UnknownManager Collection="Collection" Revision="Revision" Changed="UnknownChanged" />
                     </IgnoredList>
                 </AlbumManagement>
+                </div>
                 @if (Pending != null)
                 {
                     <RestorePreview @key="Pending" Preview="Pending" OnCancel="CancelRestore"
@@ -181,7 +184,13 @@
                 <StickerTable @key="ActiveTab" Rows="VisibleRows" SortMode="@SortMode"
                     Collection="Collection"
                     MissingOnly="@(MainTab == "missing")" DuplicatesOnly="@(ActiveTab == "duplicates")" Grid="Grid" GridChanged="SetGrid" OnStep="Step"
-                    FilterKey="@($"{SearchText}|{SelectedGroup}|{Category}")" />
+                    FilterKey="@($"{SearchText}|{SelectedGroup}|{Category}")">
+                    <EmptyContent>
+                        @{ var hint = CollectionHint.For(ActiveTab, Filtered, Summary, Extras); }
+                        <EmptyState Icon="@hint.Icon" Title="@hint.Title" Description="@hint.Description"
+                                    Clear="@(Filtered ? EventCallback.Factory.Create(this, ClearFilters) : default)" />
+                    </EmptyContent>
+                </StickerTable>
                 @if (MainTab == "missing" && ExportText.Length > 0)
                 {
                     <textarea aria-label="Εξαγόμενη λίστα" readonly class="export-box">@ExportText</textarea>
@@ -255,15 +264,16 @@
     private string SelectedGroup = "ΟΛΑ";
     private string SortMode = "Σελίδα";
     private string ActiveTab = "missing";
-    private string Message = "";
-    private string Notice = "info";
-    private string NoticeLabel => Notice switch
+    private long MessageId;
+    private string message = "";
+    private string Message
     {
-        "error" => "Σφάλμα",
-        "warning" => "Προσοχή",
-        "success" => "Επιτυχία",
-        _ => "Ενημέρωση"
-    };
+        get => message;
+        set { message = value; MessageId++; }
+    }
+    private string Notice = "info";
+    private bool Loading = true, Reading;
+    private bool Filtered => Scope != null || SearchText.Length > 0 || Category.Length > 0 || SelectedGroup != "ΟΛΑ";
     private string ExportText = "";
 
     private CollectionSummary Summary = new();
@@ -284,18 +294,19 @@
             Refresh();
             Ready = true;
         }
-        catch (Exception ex) when (ex is InvalidDataException or JSException)
+        catch (Exception ex) when (ex is InvalidDataException or JSException or IOException)
         {
             Notice = "error";
-            Message = ErrorMessage(ex) + " Η επεξεργασία έχει αποκλειστεί. Ελέγξτε την τοπική αποθήκευση και ανανεώστε τη σελίδα.";
+            Message = ErrorMessage(ex) + " Η επεξεργασία έχει αποκλειστεί. Έλεγξε την τοπική αποθήκευση και ανανέωσε τη σελίδα.";
         }
+        finally { Loading = false; }
     }
 
     private static string ErrorMessage(Exception ex) => ex switch
     {
         InvalidDataException => ex.Message,
-        IOException => "Αποτυχία ανάγνωσης αρχείου. Ελέγξτε το όριο των 5 MB.",
-        _ => "Αποτυχία πρόσβασης στην τοπική αποθήκευση. Ελέγξτε τον διαθέσιμο χώρο και τα δικαιώματα."
+        IOException => "Αποτυχία ανάγνωσης αρχείου. Έλεγξε το όριο των 5 MB.",
+        _ => "Αποτυχία πρόσβασης στην τοπική αποθήκευση. Έλεγξε τον διαθέσιμο χώρο και τα δικαιώματα."
     };
 
     private Task ImportAlbumFile(InputFileChangeEventArgs e) => RunFileImport(() => ImportAlbumFileAsync(e));
@@ -335,6 +346,17 @@
 
         var text = await reader.ReadToEndAsync();
 
+        await AddOwnedAsync(text, null);
+    }
+
+    private Task SubmitQuick(QuickAttempt attempt) => Edits.RunAsync(() =>
+    {
+        if (!CanEdit) return Task.CompletedTask;
+        return attempt.Adding ? AddOwnedAsync(attempt.Text, attempt) : RemoveOwnedAsync(attempt);
+    });
+
+    private async Task AddOwnedAsync(string text, QuickAttempt? attempt)
+    {
         AddStickerResult result;
         try { result = Collection.AddOwnedCodes(text); }
         catch (InvalidDataException ex)
@@ -346,45 +368,15 @@
 
         if (!await SaveAsync()) return;
 
-        Notice = result.Unknown > 0 ? "warning" : result.Added + result.Duplicates > 0 ? "success" : "info";
-        Message =
-            $"Ομαδική εισαγωγή από αρχείο: " +
-            $"Νέα αυτοκόλλητα: {result.Added} | " +
-            $"Ήδη υπήρχαν: {result.Duplicates} | " +
-            $"Μη αναγνωρισμένοι: {result.Unknown}";
-
-        Refresh();
-    }
-    private Task AddOwned() => Edits.RunAsync(() => CanEdit ? AddOwnedAsync() : Task.CompletedTask);
-
-    private async Task AddOwnedAsync()
-    {
-        AddStickerResult result;
-        try { result = Collection.AddOwnedCodes(InputText); }
-        catch (InvalidDataException ex)
-        {
-            Notice = "error";
-            Message = ex.Message;
-            return;
-        }
-
-        if (!await SaveAsync()) return;
-
-        Notice = result.Unknown > 0 ? "warning" : result.Added + result.Duplicates > 0 ? "success" : "info";
-        Message =
-            $"Νέα αυτοκόλλητα: {result.Added} | " +
-            $"Ήδη υπήρχαν: {result.Duplicates} | " +
-            $"Μη αναγνωρισμένοι: {result.Unknown}";
-
+        if (attempt != null) attempt.Saved = true;
+        (Notice, Message) = CollectionHint.Entry(result);
         Refresh();
     }
 
-    private Task RemoveOwned() => Edits.RunAsync(() => CanEdit ? RemoveOwnedAsync() : Task.CompletedTask);
-
-    private async Task RemoveOwnedAsync()
+    private async Task RemoveOwnedAsync(QuickAttempt attempt)
     {
         int removed;
-        try { removed = Collection.RemoveOwnedCodes(InputText); }
+        try { removed = Collection.RemoveOwnedCodes(attempt.Text); }
         catch (InvalidDataException ex)
         {
             Notice = "error";
@@ -394,8 +386,9 @@
 
         if (!await SaveAsync()) return;
 
+        attempt.Saved = true;
         Notice = removed > 0 ? "success" : "info";
-        Message = $"Αφαιρέθηκαν {removed} αυτοκόλλητα.";
+        Message = removed == 1 ? "Αφαιρέθηκε 1 αυτοκόλλητο." : $"Αφαιρέθηκαν {removed} αυτοκόλλητα.";
 
         Refresh();
     }
@@ -424,7 +417,7 @@
     private void ClearInput()
     {
         InputText = "";
-        Message = "";
+        if (Notice is "success" or "info" && Message != ResetDone) Dismiss();
     }
     private void SearchChanged(ChangeEventArgs e)
     {
@@ -672,12 +665,14 @@
     private Task RunFileImport(Func<Task> import) => Edits.RunAsync(async () =>
     {
         if (!CanEdit) return;
+        Reading = true;
         try { await import(); }
         catch (Exception ex) when (ex is IOException or JSException)
         {
             Notice = "error";
             Message = "Δεν ήταν δυνατή η ανάγνωση του αρχείου. Έλεγξε ότι είναι διαθέσιμο και έως 5 MB.";
         }
+        finally { Reading = false; }
     });
 
     private BackupPreview? Pending;
@@ -712,6 +707,7 @@
         return Edits.RunAsync(async () =>
         {
             if (!CanEdit || ActiveTab != "manage" || selection != Selection) return;
+            Reading = true;
             try
             {
                 var file = e.File;
@@ -731,6 +727,7 @@
             }
             finally
             {
+                Reading = false;
                 if (selection == Selection) Selection++;
             }
         });

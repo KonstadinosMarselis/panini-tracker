@@ -42,7 +42,7 @@
     </div>
     @if (Feedback.Length > 0) { <p role="status">@Feedback</p> }
     @if (Manual.Length > 0) { <textarea readonly aria-label="Χειροκίνητη αντιγραφή" @ref="Area" value="@Manual"></textarea> }
-    @if (Rows.Length == 0) { <p>Δεν υπάρχουν αποτελέσματα με αυτά τα φίλτρα.</p> }
+    @if (Rows.Length == 0) { <EmptyState Title="Δεν βρέθηκαν αποτελέσματα" Description="Δοκίμασε διαφορετική αναζήτηση ή καθάρισε τα φίλτρα." /> }
     @foreach (var code in Rows.Skip(Page * Size).Take(Size))
     {
         var state = Check(Collection, code);

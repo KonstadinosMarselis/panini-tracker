@@ -1,0 +1,45 @@
+@inject IJSRuntime JS
+@inject PaniniTracker.Web.Services.AlbumCatalogService Catalog
+
+<footer class="app-footer">
+    <button @onclick="Open" aria-haspopup="dialog">Σχετικά με την εφαρμογή</button>
+    <small>Έκδοση @Version</small>
+</footer>
+
+<dialog class="app-about" @ref="Panel" aria-labelledby="about-title">
+    <form method="dialog">
+        <h2 id="about-title">Panini Tracker <small>Έκδοση @Version</small></h2>
+        <button aria-label="Κλείσιμο πληροφοριών" autofocus><TrackerIcon Name="clear" /></button>
+    </form>
+    <p>Οργάνωσε τις συλλογές σου, παρακολούθησε την πρόοδό σου και διαχειρίσου τα διπλά σου αυτοκόλλητα.</p>
+    <h3>Υποστηριζόμενα άλμπουμ</h3>
+    <ul>
+        @foreach (var album in Catalog.Albums.Where(a => a.IsAvailable))
+        {
+            <li>@album.Name</li>
+        }
+    </ul>
+    <h3>Τοπική αποθήκευση</h3>
+    <p>Οι συλλογές αποθηκεύονται στον browser σου και δεν συγχρονίζονται αυτόματα μεταξύ συσκευών. Κράτα τακτικά αντίγραφα ασφαλείας για να μην χάσεις την πρόοδό σου.</p>
+    <details>
+        <summary>Τι νέο υπάρχει</summary>
+        <h3>Πολλαπλές συλλογές</h3>
+        <p>Από την αρχική οθόνη ανοίγεις κάθε άλμπουμ με τη δική του πρόοδο.</p>
+        <h3>Ανανεωμένη εμφάνιση</h3>
+        <p>Νέος πίνακας προόδου, επτά θέματα, διάταξη για tablet και κάτω μπάρα πλοήγησης στο κινητό.</p>
+        <h3>Διαχείριση αυτοκόλλητων</h3>
+        <p>Αναζήτησε και φίλτραρε σε Λίστα ή Πλέγμα. Ρύθμισε ποσότητες με +/− και παρακολούθησε διπλά και Extra (Rare και Super-Rare).</p>
+        <h3>Στατιστικά</h3>
+        <p>Δες ποιες ομάδες σχεδόν ολοκλήρωσες, πού έχεις τις περισσότερες ελλείψεις, τα διπλά και την πρόοδο ανά σελίδα και κατηγορία.</p>
+        <h3>Διαχείριση και αντίγραφα ασφαλείας</h3>
+        <p>Κράτησε μεμονωμένο ή ενιαίο αντίγραφο και έλεγξε την προεπισκόπηση πριν την επαναφορά. Εξήγαγε λίστες ανταλλαγών TXT/CSV, διόρθωσε μη αναγνωρισμένους κωδικούς ή μηδένισε συλλογή με επιβεβαίωση.</p>
+    </details>
+    <p><small>Το Panini Tracker είναι ανεξάρτητη εφαρμογή. Δεν αποτελεί επίσημη εφαρμογή της Panini, της FIFA ή της EuroLeague και δεν συνδέεται επίσημα με αυτούς τους οργανισμούς. Οι εμπορικές ονομασίες και τα σήματα ανήκουν στους αντίστοιχους δικαιούχους.</small></p>
+    <a href="https://github.com/KonstadinosMarselis/panini-tracker" target="_blank" rel="noopener noreferrer">Προβολή στο GitHub ↗</a>
+</dialog>
+
+@code {
+    private ElementReference Panel;
+    private static readonly string Version = typeof(AppAbout).Assembly.GetName().Version!.ToString(3);
+    private async Task Open() => await JS.InvokeVoidAsync("paniniTrade.open", Panel);
+}

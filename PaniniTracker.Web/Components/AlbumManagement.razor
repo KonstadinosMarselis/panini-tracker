@@ -31,7 +31,7 @@
     <ManagementSection Icon="shield" Title="Αντίγραφα ασφαλείας" InitiallyOpen="true"
                        Description="Προστασία και επαναφορά της συλλογής σου.">
         <div class="management-actions">
-            <ManagementAction Id="backup" Title="Αποθήκευση αντιγράφου" ButtonText="Λήψη JSON" Primary="true" Download="ExportBackup">
+            <ManagementAction Id="backup" Title="Αποθήκευση αντιγράφου ασφαλείας" ButtonText="Λήψη JSON" Primary="true" Download="ExportBackup">
                 Κατέβασε τη συλλογή αυτού του άλμπουμ σε αρχείο JSON.
             </ManagementAction>
             <ManagementAction @key="BackupSelection" Id="ImportBackupFile" Title="Εισαγωγή αντιγράφου JSON" Import="ImportBackupFile">
@@ -41,7 +41,7 @@
         <MultiAlbumBackup Editing="@Album.Id" Changed="AlbumsChanged" />
     </ManagementSection>
 
-    <ManagementSection Icon="upload" Title="Μαζική εισαγωγή" InitiallyOpen="true"
+    <ManagementSection Icon="upload" Title="Μαζική καταχώριση" InitiallyOpen="true"
                        Description="Καταχώριση αυτοκόλλητων από αρχείο.">
         <p>TXT ή CSV έως 5 MB, μόνο κωδικοί και εύρη χωρίς επικεφαλίδες. Χώρισέ τους με κενό, κόμμα, ελληνικό ερωτηματικό (;) ή αλλαγή γραμμής.</p>
         <div class="management-actions">
@@ -89,7 +89,7 @@
                        Description="Έλεγχος καταχωρίσεων που δεν αναγνωρίστηκαν.">
         @if (IgnoredCount == 0)
         {
-            <p>Δεν υπάρχουν μη αναγνωρισμένοι κωδικοί.</p>
+            <EmptyState Icon="owned" Title="Όλοι οι κωδικοί αναγνωρίστηκαν" Description="Δεν υπάρχουν κωδικοί που χρειάζονται διόρθωση." />
         }
         else
         {
@@ -100,7 +100,7 @@
     <ManagementSection Icon="manage" Title="Σύνθετες επιλογές"
                        Description="Προχωρημένες λειτουργίες διαχείρισης του άλμπουμ.">
         <ManagementAction Id="ImportAlbumFile" Title="Εισαγωγή λίστας άλμπουμ" Import="ImportAlbumFile">
-            Αλλάζει τη λίστα των διαθέσιμων κωδικών του άλμπουμ. Για να προσθέσεις αυτοκόλλητα που έχεις, χρησιμοποίησε τη «Μαζική εισαγωγή».
+            Αλλάζει τη λίστα των διαθέσιμων κωδικών του άλμπουμ. Για να προσθέσεις αυτοκόλλητα που έχεις, χρησιμοποίησε τη «Μαζική καταχώριση».
             Αρχείο κειμένου έως 5 MB, μία εγγραφή ανά γραμμή.
             <code>@Album.ListExample.Split(',')[0]</code>
         </ManagementAction>

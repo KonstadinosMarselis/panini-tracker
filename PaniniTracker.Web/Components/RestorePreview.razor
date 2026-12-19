@@ -48,6 +48,7 @@
         }
     </div>
     <footer>
+        <BusyLine Active="Busy" Label="Επαναφορά…" />
         <label><input type="checkbox" disabled="@Busy" @bind="Accepted" />
             Κατανοώ ότι τα υπάρχοντα δεδομένα του ενεργού άλμπουμ θα αντικατασταθούν.</label>
         <div>
@@ -79,7 +80,8 @@
     {
         if (!Accepted || Busy) return;
         Busy = true;
-        await OnConfirm.InvokeAsync(Preview);
+        try { await OnConfirm.InvokeAsync(Preview); }
+        finally { Busy = false; }
     }
 
     private Task Cancel() => Busy ? Task.CompletedTask : OnCancel.InvokeAsync();

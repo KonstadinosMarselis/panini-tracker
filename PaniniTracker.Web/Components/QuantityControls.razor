@@ -1,4 +1,4 @@
-<div class="quantity" role="group" aria-label="@($"{(DuplicatesOnly ? "Διαθέσιμα διπλά" : "Αντίτυπα")} {Code}")">
+<div class="quantity" role="group" aria-label="@($"{(DuplicatesOnly ? "Διαθέσιμα διπλά" : "Συνολικά αντίτυπα")} {Code}")">
     <button type="button" disabled="@(!Editable || Quantity == 0)" aria-label="@($"Μείωση {Code}")"
             @onclick="() => OnStep.InvokeAsync((Code, -1, DuplicatesOnly))">−</button>
     <output>@Quantity</output>

@@ -1,0 +1,35 @@
+@implements IDisposable
+
+<div class="message @Kind" role="@(Kind == "error" ? "alert" : "status")" aria-live="@(Kind == "error" ? "assertive" : "polite")">
+    <span><strong><TrackerIcon Name="@Icon" />@Title</strong> @Text</span>
+    @ChildContent
+    @if (Dismiss.HasDelegate)
+    {
+        <button aria-label="Κλείσιμο μηνύματος" @onclick="Dismiss"><TrackerIcon Name="clear" /></button>
+    }
+</div>
+
+@code {
+    [Parameter] public string Kind { get; set; } = "info";
+    [Parameter] public string Text { get; set; } = "";
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+    [Parameter] public EventCallback Dismiss { get; set; }
+    [Parameter] public bool Temporary { get; set; }
+    private readonly CancellationTokenSource lifetime = new();
+    private string Icon => Kind switch { "warning" or "error" => "warning", "success" => "owned", _ => "info" };
+    private string Title => Kind switch { "warning" => "Προσοχή", "error" => "Σφάλμα", "success" => "Επιτυχία", _ => "Ενημέρωση" };
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!Temporary || Kind != "success" || !Dismiss.HasDelegate) return;
+        try { await Task.Delay(TimeSpan.FromSeconds(5), lifetime.Token); }
+        catch (OperationCanceledException) { return; }
+        if (!lifetime.IsCancellationRequested) await Dismiss.InvokeAsync();
+    }
+
+    public void Dispose()
+    {
+        lifetime.Cancel();
+        lifetime.Dispose();
+    }
+}
