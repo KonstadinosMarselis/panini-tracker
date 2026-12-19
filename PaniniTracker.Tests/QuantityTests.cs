@@ -68,7 +68,8 @@ public class QuantityTests
         var c = Load();
         for (int i = 0; i < 3; i++) c.AddOwnedCodes("ARG1");
         c.RemoveOwnedCodes("ARG1");
-        Assert.Equal(2, c.GetTotalDuplicates());
+        Assert.Contains("ARG1", c.OwnedStickers);
+        Assert.Equal(1, c.GetTotalDuplicates());
         Assert.Equal(2, c.GetQuantity("ARG1"));
         c.ChangeQuantity("ARG1", -1);
         Assert.Contains("ARG1", c.OwnedStickers);

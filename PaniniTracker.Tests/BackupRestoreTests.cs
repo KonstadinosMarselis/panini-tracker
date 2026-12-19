@@ -59,7 +59,7 @@ public partial class AlbumStorageTests
         var (storage, current) = await StartRestore();
         var custom = new CollectionService();
         custom.ImportAlbumList("0 | ABC1");
-        custom.ImportDuplicates("LOOSE LOOSE LOOSE");
+        custom.DuplicateStickers["LOOSE"] = 3; // Historical record outside the custom list.
         var json = AlbumStorageService.ExportBackup(Fifa, custom.GetSaveData());
         var preview = storage.PrepareBackup(Fifa, current, json, "custom.json");
         Assert.Equal("2", preview.Metrics[6].Incoming);

@@ -52,8 +52,8 @@ namespace PaniniTracker.Core.Services
         {
             var stickers = AlbumListParser.Parse(text, album);
             var codes = stickers.Select(s => s.Code).ToHashSet();
-            if (!OwnedStickers.IsSubsetOf(codes))
-                throw new InvalidDataException("Η νέα λίστα δεν περιλαμβάνει όλα τα αποκτημένα αυτοκόλλητα. Η συλλογή διατηρήθηκε.");
+            if (!OwnedStickers.IsSubsetOf(codes) || DuplicateStickers.Keys.Any(code => !codes.Contains(code)))
+                throw new InvalidDataException("Η νέα λίστα δεν περιλαμβάνει όλα τα καταγεγραμμένα αντίτυπα. Η συλλογή διατηρήθηκε.");
 
             var pages = stickers.Where(s => s.Page.HasValue).ToDictionary(s => s.Code, s => s.Page!.Value);
             var labels = stickers.Where(s => s.Group != null || s.Category != null)
@@ -63,75 +63,36 @@ namespace PaniniTracker.Core.Services
             metadata = labels;
         }
 
-        public void ImportDuplicates(string text)
-        {
-            foreach (var code in ParseDuplicateCodes(text))
-                DuplicateStickers[code] = DuplicateStickers.GetValueOrDefault(code) + 1;
-        }
-        public AddStickerResult AddOwnedCodes(string text)
-        {
-            return AddOwnedCodes(ParseCodes(text));
-        }
-        public AddStickerResult AddOwnedCodes(List<string> codes)
-        {
-            var result = new AddStickerResult();
+        public void ImportDuplicates(string text) => PrepareQuantities(text, QuantityMode.Copies).Apply();
 
-            foreach (var code in codes)
-            {
-                if (AllStickers.Count > 0 && !AllStickers.Contains(code))
-                {
-                    IgnoredCodes.Add(code);
-                    result.Unknown++;
-                    continue;
-                }
+        public AddStickerResult AddOwnedCodes(string text) => AddOwnedCodes(ParseCodes(text));
 
-                if (OwnedStickers.Contains(code))
-                {
-                    if (!DuplicateStickers.ContainsKey(code))
-                        DuplicateStickers[code] = 0;
+        public AddStickerResult AddOwnedCodes(List<string> codes) =>
+            new QuantityBatch(this, QuantityMode.Add, codes).Apply();
 
-                    DuplicateStickers[code]++;
-
-                    result.Duplicates++;
-                    continue;
-                }
-
-                OwnedStickers.Add(code);
-                result.Added++;
-            }
-
-            return result;
-        }
-        public int RemoveOwnedCodes(string text)
-        {
-            return RemoveOwnedCodes(ParseCodes(text));
-        }
+        public int RemoveOwnedCodes(string text) => RemoveOwnedCodes(ParseCodes(text));
 
         public int RemoveOwnedCodes(List<string> codes)
         {
-            int removed = 0;
-
-            foreach (var code in codes)
-            {
-                if (OwnedStickers.Remove(code))
-                    removed++;
-            }
-
-            return removed;
+            var batch = new QuantityBatch(this, QuantityMode.Remove, codes);
+            batch.Apply();
+            return batch.ValidCount;
         }
-        public bool RemoveOwnedCode(string code)
-        {
-            return OwnedStickers.Remove(code.ToUpperInvariant().Trim());
-        }
+
+        public bool RemoveOwnedCode(string code) => RemoveOwnedCodes([code]) != 0;
+
+        public QuantityBatch PrepareQuantities(string text, QuantityMode mode) =>
+            new(this, mode, mode == QuantityMode.Copies ? ParseDuplicateCodes(text) : ParseCodes(text));
+
         public List<DuplicateStickerRow> GetDuplicateRows(string search, string group, string sortMode, string? category = null)
         {
             return DuplicateStickers
-                .Where(x => x.Value > 0)
+                .Where(x => AllStickers.Contains(x.Key) && AvailableDuplicates(x.Key) > 0)
                 .Where(x => MatchFilter(x.Key, search, group, category))
                 .Select(x => new DuplicateStickerRow
                 {
                     Code = x.Key,
-                    Count = x.Value,
+                    Count = AvailableDuplicates(x.Key),
                     Page = StickerPages.TryGetValue(x.Key, out var page) ? page : null
                 })
                 .OrderBy(x => sortMode == "Σελίδα" ? x.Page ?? int.MaxValue : 0)
@@ -151,19 +112,15 @@ namespace PaniniTracker.Core.Services
         public bool ChangeQuantity(string code, int step)
         {
             if (step is not (1 or -1) || !AllStickers.Contains(code)) return false;
-            // Bulk removal and legacy imports can leave duplicates without an owned copy.
-            // Count those copies once and normalize only the edited sticker.
-            var next = GetQuantity(code) + step;
-            if (next < 0) return false;
-            var duplicates = Math.Max(0, next - 1);
-            if (duplicates - DuplicateStickers.GetValueOrDefault(code) + GetTotalDuplicates() > int.MaxValue)
-                return false;
-
-            if (next == 0) OwnedStickers.Remove(code);
-            else OwnedStickers.Add(code);
-            if (duplicates == 0) DuplicateStickers.Remove(code);
-            else DuplicateStickers[code] = (int)duplicates;
-            return true;
+            try
+            {
+                var batch = new QuantityBatch(this, step == 1 ? QuantityMode.Add : QuantityMode.Remove, [code]);
+                if (batch.ValidCount == 0) return false;
+                // Single-step callers confirm legacy edits before invoking this primitive.
+                batch.Apply(legacyConfirmed: true);
+                return true;
+            }
+            catch (InvalidDataException) { return false; }
         }
 
         public List<StickerRow> GetAllRows(string search, string group, string sortMode, string? category = null) =>
@@ -172,7 +129,7 @@ namespace PaniniTracker.Core.Services
 
         public int GetTotalDuplicates()
         {
-            return DuplicateStickers.Values.Sum();
+            return DuplicateStickers.Keys.Where(AllStickers.Contains).Sum(AvailableDuplicates);
         }
         public List<StickerRow> GetMissingRows(string search, string group, string sortMode, string? category = null, bool extras = false)
         {

@@ -5,7 +5,7 @@
     <span class="quick-example" aria-hidden="true">@MobileExample</span>
     <div class="actions">
         <button class="primary" disabled="@Guard.Busy" @onclick="() => Submit(true)">Προσθήκη</button>
-        <button class="danger" disabled="@Guard.Busy" @onclick="() => Submit(false)">Αφαίρεση</button>
+        <button class="danger" title="Αφαίρεση ενός αντιτύπου ανά διαφορετικό κωδικό, πρώτα από τα διπλά" disabled="@Guard.Busy" @onclick="() => Submit(false)">Αφαίρεση</button>
         <button class="clear" title="Καθαρισμός πεδίου" aria-label="Καθαρισμός πεδίου" disabled="@Guard.Busy" @onclick="Clear">
             <TrackerIcon Name="clear" />
         </button>

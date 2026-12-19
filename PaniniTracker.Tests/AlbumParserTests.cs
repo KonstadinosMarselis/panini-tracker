@@ -78,15 +78,21 @@ public class AlbumParserTests
     }
 
     [Fact]
-    public void DuplicateFileKeepsRepeatedAndUnknownCodesWithoutAddingOwned()
+    public void DuplicateFilePreservesOccurrencesAndSkipsUnknownOnlyAfterConsent()
     {
         var c = new CollectionService(Synthetic);
         c.ImportAlbumList("1 | 001-002");
-        c.ImportDuplicates("001 001-002 X9 X9");
-        Assert.Equal(5, c.GetTotalDuplicates());
-        Assert.Equal(2, c.DuplicateStickers["001"]);
-        Assert.Equal(2, c.DuplicateStickers["X9"]);
+        var plan = c.PrepareQuantities("001 001-002 X9 X9", QuantityMode.Copies);
+        Assert.Equal(3, plan.ValidCount);
+        Assert.Equal(new[] { "X9", "X9" }, plan.Unknown);
+        Assert.Throws<InvalidDataException>(() => plan.Apply());
         Assert.Empty(c.OwnedStickers);
+        Assert.Empty(c.DuplicateStickers);
+        plan.Apply(validOnly: true);
+        Assert.True(c.OwnedStickers.SetEquals(["001", "002"]));
+        Assert.Equal(1, c.GetTotalDuplicates());
+        Assert.Equal(1, c.DuplicateStickers["001"]);
+        Assert.False(c.DuplicateStickers.ContainsKey("X9"));
         Assert.Empty(c.IgnoredCodes);
     }
 

@@ -21,7 +21,7 @@
         {
             <div class="@metric.Icon">
                 <dt><TrackerIcon Name="@metric.Icon" />@metric.Label</dt>
-                <dd>@metric.Value</dd>
+                <dd class="@(metric.Value >= 100000 ? "large-count" : null)">@metric.Value</dd>
             </div>
         }
     </dl>

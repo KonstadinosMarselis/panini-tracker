@@ -58,6 +58,10 @@ public class EuroLeagueListTests
         Assert.False(c.DuplicateStickers.ContainsKey("243"));
         Assert.Equal("SR243", Assert.Single(c.GetOwnedRows("243", "ΟΛΑ", "", "Super-Rare")).Code);
         Assert.True(c.RemoveOwnedCode("s243"));
+        Assert.Equal(1, c.GetQuantity("S243"));
+        Assert.Equal(1, c.GetCategorySummary("Rare").Owned);
+        Assert.Equal(3, c.GetQuantity("SR243"));
+        Assert.True(c.RemoveOwnedCode("s243"));
         Assert.Equal(2, c.GetOwnedRows("243", "ΟΛΑ", "").Count);
         Assert.Equal(1, c.GetCategorySummary("Toon Stars").Owned);
         Assert.Equal(0, c.GetCategorySummary("Rare").Owned);

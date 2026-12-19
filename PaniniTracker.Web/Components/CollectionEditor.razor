@@ -26,6 +26,14 @@
         <BusyLine Active="Loading" Label="Φόρτωση συλλογής…" />
     }
 
+    @if (Ready && Unlisted.Length > 0)
+    {
+        <details>
+            <summary>Παλιά αντίτυπα εκτός λίστας ή με μηδενική ποσότητα</summary>
+            <p>Διατηρούνται στο αντίγραφο ασφαλείας και δεν μετρούν στα διαθέσιμα διπλά. @Unlisted</p>
+        </details>
+    }
+
     @if (Message.Length > 0)
     {
         <FeedbackNotice @key="MessageId" Kind="@Notice" Text="@Message" Dismiss="@(Ready ? EventCallback.Factory.Create(this, Dismiss) : default)"
@@ -198,6 +206,10 @@
             }
         </section>
     }
+    @if (PendingCopies != null)
+    {
+        <DuplicateImportDialog Batch="PendingCopies" Answer="AnswerCopies" />
+    }
 </main>
 
 @code {
@@ -284,6 +296,7 @@
     private int Revision;
 
     private int DuplicateCount, AvailableCount;
+    private string Unlisted = "";
 
     protected override async Task OnInitializedAsync()
     {
@@ -355,42 +368,87 @@
         return attempt.Adding ? AddOwnedAsync(attempt.Text, attempt) : RemoveOwnedAsync(attempt);
     });
 
-    private async Task AddOwnedAsync(string text, QuickAttempt? attempt)
+    private QuantityBatch? PendingCopies;
+    private TaskCompletionSource<bool>? Decision;
+
+    private void AnswerCopies(bool accept) => Decision?.TrySetResult(accept);
+
+    private async Task<bool> Approve(QuantityBatch batch, QuantityMode mode)
     {
-        AddStickerResult result;
-        try { result = Collection.AddOwnedCodes(text); }
-        catch (InvalidDataException ex)
+        if (!CanEdit) return false;
+        if (mode == QuantityMode.Copies && batch.Unknown.Count > 0)
         {
-            Notice = "error";
-            Message = ex.Message;
-            return;
+            PendingCopies = batch;
+            Decision = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            StateHasChanged();
+            try
+            {
+                if (!await Decision.Task || !CanEdit || ActiveTab != "manage") return false;
+            }
+            finally
+            {
+                Decision = null;
+                PendingCopies = null;
+                if (!Disposed) StateHasChanged();
+            }
         }
-
-        if (!await SaveAsync()) return;
-
-        if (attempt != null) attempt.Saved = true;
-        (Notice, Message) = CollectionHint.Entry(result);
-        Refresh();
+        return await ConfirmLegacy(batch.Legacy) && CanEdit;
     }
 
-    private async Task RemoveOwnedAsync(QuickAttempt attempt)
+    private async Task<bool> ConfirmLegacy(IReadOnlyList<string> codes)
     {
-        int removed;
-        try { removed = Collection.RemoveOwnedCodes(attempt.Text); }
-        catch (InvalidDataException ex)
+        if (codes.Count == 0) return true;
+        var entries = string.Join(", ", codes.Select(code => $"{code} ×{Collection.GetQuantity(code)}"));
+        return await JS.InvokeAsync<bool>("confirm",
+            $"Αντίτυπα μόνο στα διπλά ({codes.Count}): {entries}. " +
+            "Για κάθε κωδικό ένα από τα καταγεγραμμένα αντίτυπα θα γίνει αποκτημένο και τα υπόλοιπα διπλά. " +
+            "Μετά θα εφαρμοστεί η αλλαγή ποσότητας. Συνέχεια;");
+    }
+
+    private Task AddOwnedAsync(string text, QuickAttempt? attempt) =>
+        ApplyBatch(text, QuantityMode.Add, attempt);
+
+    private Task RemoveOwnedAsync(QuickAttempt attempt) =>
+        ApplyBatch(attempt.Text, QuantityMode.Remove, attempt);
+
+    private async Task ApplyBatch(string text, QuantityMode mode, QuickAttempt? attempt = null)
+    {
+        try
+        {
+            var batch = Collection.PrepareQuantities(text, mode);
+            if (!await Approve(batch, mode))
+            {
+                if (Disposed) return;
+                Notice = "info";
+                Message = "Η ενέργεια ακυρώθηκε. Δεν άλλαξε η συλλογή.";
+                return;
+            }
+
+            var result = batch.Apply(validOnly: mode == QuantityMode.Copies, legacyConfirmed: true);
+            if (batch.ValidCount > 0 || mode == QuantityMode.Add && result.Unknown > 0)
+            {
+                if (!await SaveAsync()) return;
+                if (attempt != null) attempt.Saved = true;
+                Refresh();
+            }
+
+            if (mode == QuantityMode.Remove)
+            {
+                Notice = batch.ValidCount > 0 ? "success" : "info";
+                Message = batch.ValidCount == 1 ? "Αφαιρέθηκε 1 αντίτυπο." : $"Αφαιρέθηκαν {batch.ValidCount} αντίτυπα.";
+            }
+            else if (mode == QuantityMode.Copies)
+            {
+                Notice = result.Unknown > 0 ? "warning" : "success";
+                Message = $"Προστέθηκαν φυσικά αντίτυπα: {batch.ValidCount} · Νέα διπλά: {result.Duplicates} · Παραλείφθηκαν: {result.Unknown}";
+            }
+            else (Notice, Message) = CollectionHint.Entry(result);
+        }
+        catch (Exception ex) when (ex is InvalidDataException or JSException)
         {
             Notice = "error";
-            Message = ex.Message;
-            return;
+            Message = ErrorMessage(ex);
         }
-
-        if (!await SaveAsync()) return;
-
-        attempt.Saved = true;
-        Notice = removed > 0 ? "success" : "info";
-        Message = removed == 1 ? "Αφαιρέθηκε 1 αυτοκόλλητο." : $"Αφαιρέθηκαν {removed} αυτοκόλλητα.";
-
-        Refresh();
     }
 
     private Task Step((string Code, int Delta, bool DuplicatesOnly) change) => Edits.RunAsync(async () =>
@@ -398,15 +456,29 @@
         if (!CanEdit) return;
         var wasOwned = Collection.OwnedStickers.Contains(change.Code);
         if (change.DuplicatesOnly && Collection.AvailableDuplicates(change.Code) == 0) return;
-        if (!wasOwned && Collection.GetQuantity(change.Code) > 0 &&
-            !await JS.InvokeAsync<bool>("confirm",
-                $"Το {change.Code} έχει {Collection.GetQuantity(change.Code)} αντίτυπα μόνο στα διπλά. " +
-                "Με την αλλαγή, ένα από όσα απομένουν θα καταχωριστεί ως αποκτημένο και τα υπόλοιπα ως διπλά. Συνέχεια;"))
-            return;
+        if (!wasOwned && Collection.GetQuantity(change.Code) > 0)
+        {
+            try { if (!await ConfirmLegacy([change.Code])) return; }
+            catch (JSException)
+            {
+                Notice = "error";
+                Message = "Δεν ήταν δυνατή η επιβεβαίωση. Δεν άλλαξε η ποσότητα.";
+                return;
+            }
+        }
+        if (!CanEdit) return;
         var changed = change.DuplicatesOnly
             ? Collection.ChangeDuplicateQuantity(change.Code, change.Delta)
             : Collection.ChangeQuantity(change.Code, change.Delta);
-        if (!changed) return;
+        if (!changed)
+        {
+            if (change.Delta > 0)
+            {
+                Notice = "error";
+                Message = "Η ποσότητα δεν μπορεί να αυξηθεί. Έλεγξε το πλήθος διπλών.";
+            }
+            return;
+        }
         // A second or later copy changes only the duplicates projection.
         if (wasOwned && Collection.OwnedStickers.Contains(change.Code)) RefreshDuplicates();
         else Refresh(keepAllRows: true);
@@ -566,10 +638,13 @@
     private void RefreshDuplicates()
     {
         Statistics = null;
-        AvailableCount = Collection.DuplicateStickers.Keys.Sum(Collection.AvailableDuplicates);
+        Unlisted = string.Join(", ", Collection.DuplicateStickers
+            .Where(item => item.Value == 0 || !Collection.AllStickers.Contains(item.Key))
+            .Select(item => $"{item.Key} ×{item.Value}"));
+        AvailableCount = Collection.GetTotalDuplicates();
         var available = Collection.GetDuplicateRows(SearchText, SelectedGroup, SortMode, Category)
-            .Where(row => Collection.AvailableDuplicates(row.Code) > 0 && (Scope == null || Scope.Codes.Contains(row.Code))).ToList();
-        DuplicateCount = available.Sum(row => Collection.AvailableDuplicates(row.Code));
+            .Where(row => Scope == null || Scope.Codes.Contains(row.Code)).ToList();
+        DuplicateCount = available.Sum(row => row.Count);
         DuplicateCodes = available.Select(row => new StickerRow { Code = row.Code, Page = row.Page }).ToList();
     }
 
@@ -689,6 +764,7 @@
     public void Dispose()
     {
         Disposed = true;
+        AnswerCopies(false);
         InvalidatePreview();
     }
 
@@ -774,19 +850,6 @@
 
         var text = await reader.ReadToEndAsync();
 
-        try { Collection.ImportDuplicates(text); }
-        catch (InvalidDataException ex)
-        {
-            Notice = "error";
-            Message = ex.Message;
-            return;
-        }
-
-        if (!await SaveAsync()) return;
-
-        Notice = "success";
-        Message = $"Έγινε εισαγωγή διπλών. Σύνολο διπλών: {Collection.GetTotalDuplicates()}";
-
-        Refresh();
+        await ApplyBatch(text, QuantityMode.Copies);
     }
 }

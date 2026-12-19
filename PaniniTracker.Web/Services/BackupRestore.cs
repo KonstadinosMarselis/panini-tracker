@@ -17,12 +17,12 @@ public sealed partial class AlbumStorageService
     public static string BackupName(AlbumDefinition album, DateTime localTime) =>
         $"panini_{Regex.Replace(album.Id, "[^a-zA-Z0-9_-]", "_")}_{localTime:yyyy-MM-dd_HHmmss}.json";
 
-    internal static void CheckStructure(JsonElement value)
+    internal static void CheckStructure(JsonElement value, int limit = EntryLimit)
     {
         if (value.ValueKind == JsonValueKind.Array)
         {
-            if (value.GetArrayLength() > EntryLimit) throw new InvalidDataException("Πάρα πολλές εγγραφές στο αντίγραφο.");
-            foreach (var item in value.EnumerateArray()) CheckStructure(item);
+            if (value.GetArrayLength() > limit) throw new InvalidDataException("Πάρα πολλές εγγραφές στο αντίγραφο.");
+            foreach (var item in value.EnumerateArray()) CheckStructure(item, limit);
         }
         else if (value.ValueKind == JsonValueKind.Object)
         {
@@ -31,8 +31,8 @@ public sealed partial class AlbumStorageService
             {
                 if (!names.Add(field.Name) || string.IsNullOrWhiteSpace(field.Name))
                     throw new InvalidDataException("Κενό ή επαναλαμβανόμενο πεδίο στο αντίγραφο.");
-                if (names.Count > EntryLimit) throw new InvalidDataException("Πάρα πολλές εγγραφές στο αντίγραφο.");
-                CheckStructure(field.Value);
+                if (names.Count > limit) throw new InvalidDataException("Πάρα πολλές εγγραφές στο αντίγραφο.");
+                CheckStructure(field.Value, limit);
             }
         }
     }
@@ -77,13 +77,6 @@ public sealed partial class AlbumStorageService
             var source = version == null ? AlbumDefinition.Fifa : album;
             var data = Decode(source, json, true, out var expanded);
             if (source.Id != album.Id) throw Foreign(source.Name);
-            var all = data.All.ToHashSet();
-            if (all.Count == 0 || all.Count != data.All.Count ||
-                data.Owned.Distinct().Count() != data.Owned.Count ||
-                data.Ignored.Distinct().Count() != data.Ignored.Count ||
-                !all.IsSupersetOf(data.Owned) || data.Pages.Any(p => !all.Contains(p.Key) || p.Value < 0))
-                throw new InvalidDataException("Ασυνεπείς ή επαναλαμβανόμενοι κωδικοί στη λίστα, στα αποκτημένα ή στις σελίδες.");
-
             return new BackupPreview(album, fileName, version, expanded, current, data, expected);
         }
         catch (Exception ex) when (ex is JsonException or InvalidOperationException or NotSupportedException)

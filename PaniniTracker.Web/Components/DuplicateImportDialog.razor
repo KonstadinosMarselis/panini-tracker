@@ -1,0 +1,48 @@
+@using PaniniTracker.Core.Services
+@inject IJSRuntime JS
+
+<dialog class="unknown-dialog" @ref="Panel" aria-labelledby="copies-title" @onclose="Cancel">
+    <h2 id="copies-title">Έλεγχος αρχείου διπλών</h2>
+    <p>Έγκυρα φυσικά αντίτυπα: <strong>@Batch.ValidCount</strong></p>
+    <p>Άγνωστες καταχωρίσεις: <strong>@Batch.Unknown.Count</strong>. Θα παραλειφθούν χωρίς να αποθηκευτούν.</p>
+    <pre tabindex="0" aria-label="Άγνωστοι κωδικοί">@Codes</pre>
+    <button @onclick="Copy">Αντιγραφή άγνωστων κωδικών</button>
+    <p role="status">@Feedback</p>
+    @if (Batch.Legacy.Count > 0)
+    {
+        <p class="invalid">Θα ζητηθεί χωριστή επιβεβαίωση για τα παλιά αντίτυπα.</p>
+    }
+    <footer class="unknown-tools">
+        <button autofocus @onclick="Cancel">Ακύρωση</button>
+        <button class="primary" disabled="@(Batch.ValidCount == 0)" @onclick="Accept">Εισαγωγή μόνο έγκυρων αντιτύπων</button>
+    </footer>
+</dialog>
+
+@code {
+    [Parameter, EditorRequired] public QuantityBatch Batch { get; set; } = default!;
+    [Parameter] public EventCallback<bool> Answer { get; set; }
+    private ElementReference Panel;
+    private string Codes = "", Feedback = "";
+
+    protected override void OnInitialized() => Codes = string.Join("\n", Batch.Unknown);
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        try { await JS.InvokeVoidAsync("paniniTrade.open", Panel); }
+        catch (JSException) { await Cancel(); }
+    }
+
+    private Task Cancel() => Answer.InvokeAsync(false);
+    private Task Accept() => Answer.InvokeAsync(Batch.ValidCount > 0);
+
+    private async Task Copy()
+    {
+        try
+        {
+            await JS.InvokeVoidAsync("paniniTrade.copy", Codes);
+            Feedback = "Οι κωδικοί αντιγράφηκαν.";
+        }
+        catch (JSException) { Feedback = "Επίλεξε τους κωδικούς και αντίγραψέ τους χειροκίνητα."; }
+    }
+}

@@ -172,6 +172,8 @@ public sealed partial class AlbumStorageService(BrowserStorageService browser)
             var root = doc.RootElement;
             if (root.ValueKind != JsonValueKind.Object)
                 throw new JsonException();
+            // Protect local saves against duplicate fields without adding the backup file size cap.
+            CheckStructure(root, int.MaxValue);
             AlbumSaveData? envelope = null;
             var legacy = !root.TryGetProperty("Data", out var payload);
             if (legacy)
@@ -202,6 +204,15 @@ public sealed partial class AlbumStorageService(BrowserStorageService browser)
                 data.Duplicates.Values.Any(n => n < 0) ||
                 data.Duplicates.Values.Sum(n => (long)n) > int.MaxValue)
                 throw new JsonException();
+
+            var all = data.All.ToHashSet();
+            var codes = all.Union(data.Duplicates.Keys).ToArray();
+            if (codes.Select(c => c.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).Count() != codes.Length ||
+                all.Count == 0 || all.Count != data.All.Count ||
+                data.Owned.Distinct().Count() != data.Owned.Count ||
+                data.Ignored.Distinct().Count() != data.Ignored.Count ||
+                !all.IsSupersetOf(data.Owned) || data.Pages.Any(p => !all.Contains(p.Key) || p.Value < 0))
+                throw new InvalidDataException("Ασυνεπείς ή επαναλαμβανόμενοι κωδικοί στη λίστα, στα αποκτημένα ή στις σελίδες.");
 
             bool expectsMetadata = envelope?.SchemaVersion == AlbumSaveData.CurrentVersion;
             if (expectsMetadata != payload.TryGetProperty("Metadata", out _) ||

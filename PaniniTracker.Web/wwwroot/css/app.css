@@ -91,6 +91,7 @@ progress::-webkit-progress-value { background: var(--progress-fill); border-radi
 progress::-moz-progress-bar { background: var(--progress-fill); }
 .metrics { display: grid; grid-template-columns: repeat(4, 1fr); align-content: center; }
 .metrics div { text-align: center; }
+.metrics dd.large-count { font-size:clamp(11px,3.2vw,16px); overflow-wrap:anywhere; }
 .metrics div + div { border-left: 1px solid var(--border); }
 dt { flex-direction: column; font-size: clamp(10px, 3vw, 13px); color: var(--muted); gap: 4px; }
 dt svg { color: var(--info); }
@@ -162,6 +163,8 @@ tbody tr:hover { background: var(--surface-raised); }
 .view-tools:empty { display:none; }
 .pager, .quantity { font-variant-numeric:tabular-nums; font-size:14px; flex-wrap:nowrap; }
 .quantity { justify-content:center; }
+.quantity.large-count { display:grid; grid-template-columns:repeat(2, auto); }
+.quantity.large-count output { grid-column:1/-1; grid-row:1; overflow-wrap:anywhere; }
 .quantity output { min-width:2ch; text-align:center; font-weight:700; }
 .quantity button, .pager button { padding:0; width:40px; min-height:40px; font-size:21px; flex:none; }
 .inventory .absent { --state:var(--warning); }
