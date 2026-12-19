@@ -29,6 +29,10 @@
     {
         <div class="message @Notice" role="status">
             <span><strong>@NoticeLabel</strong> @Message</span>
+            @if (Message == ResetDone)
+            {
+                <button class="reset-jump" @onclick="GoToMissing">Μετάβαση στις Ελλείψεις</button>
+            }
             <button aria-label="Κλείσιμο μηνύματος" @onclick="Dismiss"><TrackerIcon Name="clear" /></button>
         </div>
     }
@@ -57,6 +61,9 @@
                     HasMissing="HasMissing(false)" HasExtraMissing="HasMissing(true)"
                     ImportBackupFile="ImportBackupFile" ImportOwnedFile="ImportOwnedFile"
                     ImportDuplicatesFile="ImportDuplicatesFile" ImportAlbumFile="ImportAlbumFile">
+                    <ResetSection>
+                        <AlbumReset Collection="Collection" Changed="ResetChanged" />
+                    </ResetSection>
                     <IgnoredList>
                         <UnknownManager Collection="Collection" Revision="Revision" Changed="UnknownChanged" />
                     </IgnoredList>
@@ -558,6 +565,29 @@
     };
 
     private void Dismiss() => Message = "";
+
+    private const string ResetDone = "Η συλλογή μηδενίστηκε επιτυχώς. Η πλήρης λίστα αυτοκόλλητων διατηρήθηκε.";
+
+    private void ResetChanged(bool success)
+    {
+        if (Disposed) return;
+        InvalidatePreview();
+        Scope = null;
+        TradeType = null;
+        TradeCodes = null;
+        InputText = Category = SearchText = "";
+        SelectedGroup = "ΟΛΑ";
+        Refresh();
+        Notice = success ? "success" : "warning";
+        Message = success ? ResetDone : CanEdit ? "Η συλλογή άλλαξε. Έλεγξε ξανά την πρόοδο." :
+            "Η εγγραφή δεν επιβεβαιώθηκε. Κράτησε αντίγραφο της συλλογής στη μνήμη.";
+    }
+
+    private void GoToMissing()
+    {
+        Dismiss();
+        Navigate("missing");
+    }
 
     private void UnknownChanged(string message)
     {

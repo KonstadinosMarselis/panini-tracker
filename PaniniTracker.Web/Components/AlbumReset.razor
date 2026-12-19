@@ -1,0 +1,230 @@
+@using PaniniTracker.Core.Services
+@using PaniniTracker.Web.Services
+@implements IDisposable
+@inject AlbumStorageService Storage
+@inject CollectionEditQueue Edits
+@inject IJSRuntime JS
+
+<section class="reset-zone" aria-label="Μηδενισμός συλλογής">
+    <strong><TrackerIcon Name="warning" />Μηδενισμός συλλογής</strong>
+    <p>Διαγραφή της προόδου του συγκεκριμένου άλμπουμ. Η πλήρης λίστα αυτοκόλλητων διατηρείται.</p>
+    @if (!ResetPreview.HasProgress(Collection))
+    {
+        <p>Η συλλογή δεν περιέχει καταχωρισμένη πρόοδο.</p>
+    }
+    <button class="danger" disabled="@(Busy || !ResetPreview.HasProgress(Collection))" @onclick="Open">Μηδενισμός συλλογής</button>
+    @if (Plan == null && Feedback != "") { <p role="status">@Feedback</p> }
+</section>
+
+@if (Plan is { } preview)
+{
+    <NavigationLock ConfirmExternalNavigation="Busy" OnBeforeInternalNavigation="Guard" />
+    <dialog class="reset-panel" @ref="Panel" aria-labelledby="reset-name" aria-busy="@(Busy ? "true" : "false")"
+            @onclose="Closed" @oncancel:preventDefault="Busy">
+        <header>
+            @if (!Final && Collection.Album.CoverPath is string cover)
+            {
+                <img src="@cover" alt="" />
+            }
+            <div>
+                <small>Μηδενισμός συλλογής · Βήμα @(Final ? 2 : 1) από 2</small>
+                <h2 tabindex="-1" @ref="Heading" id="reset-name">@Collection.Album.Name</h2>
+            </div>
+        </header>
+        @if (!Final)
+        {
+            <div class="reset-columns">
+                <section>
+                    <strong>Θα διαγραφούν</strong>
+                    <dl>
+                        <dt>Μοναδικοί βασικοί κωδικοί</dt><dd>@preview.Basic</dd>
+                        @if (Collection.Album.HasExtras)
+                        {
+                            <dt>Μοναδικά Extra</dt><dd>@preview.Extra</dd>
+                            <dt>↳ Rare</dt><dd>@preview.Rare</dd>
+                            <dt>↳ Super-Rare</dt><dd>@preview.SuperRare</dd>
+                        }
+                        <dt>Διαθέσιμα διπλά</dt><dd>@preview.Available</dd>
+                        <dt>Κωδικοί με διπλά</dt><dd>@preview.DuplicateCodes</dd>
+                        <dt>Φυσικά αντίτυπα συνολικά</dt><dd>@preview.Physical</dd>
+                        <dt>Μη αναγνωρισμένοι</dt><dd>@preview.Unknown</dd>
+                    </dl>
+                </section>
+                <section>
+                    <strong>Θα διατηρηθούν</strong>
+                    <ul>
+                        <li>@(preview.Custom ? "Προσαρμοσμένη λίστα" : "Πλήρης λίστα") (@preview.Total αυτοκόλλητα)</li>
+                        <li>Σελίδες, ομάδες, κατηγορίες και εκδόσεις</li>
+                        <li>Υπόλοιπα άλμπουμ</li>
+                        <li>Ρυθμίσεις εμφάνισης</li>
+                    </ul>
+                </section>
+            </div>
+            <p class="reset-warning">Η ενέργεια δεν αναιρείται αυτόματα. Συνιστάται η λήψη αντιγράφου ασφαλείας JSON πριν συνεχίσεις.</p>
+        }
+        else
+        {
+            <p class="reset-warning">Η πρόοδος αυτού του άλμπουμ θα διαγραφεί οριστικά.</p>
+            <label class="reset-consent">
+                <input type="checkbox" disabled="@Busy" @bind="Accepted" @bind:after="ClearWord" />
+                Κατανοώ και αποδέχομαι τη διαγραφή της προόδου της συλλογής μου.
+            </label>
+            @if (Accepted)
+            {
+                <label class="reset-word">Πληκτρολόγησε ΜΗΔΕΝΙΣΜΟΣ για να συνεχίσεις
+                    <input type="text" disabled="@Busy" autocomplete="off" spellcheck="false"
+                           @bind="Word" @bind:event="oninput" />
+                </label>
+            }
+        }
+        @if (Feedback != "") { <p role="status">@Feedback</p> }
+        <footer>
+            @if (!Final)
+            {
+                <button disabled="@Busy" @onclick="Download"><TrackerIcon Name="download" />Λήψη JSON backup</button>
+            }
+            else
+            {
+                <button disabled="@Busy" @onclick="() => Step(false)">Πίσω</button>
+            }
+            <button disabled="@Busy" @onclick="Close">Ακύρωση</button>
+            @if (!Final)
+            {
+                <button class="primary" disabled="@Busy" @onclick="() => Step(true)">Συνέχεια</button>
+            }
+            else if (Accepted)
+            {
+                <button type="button" class="danger" disabled="@(Busy || !ResetPreview.Confirmed(Accepted, Word))"
+                        @onclick="Confirm">Οριστικός μηδενισμός</button>
+            }
+        </footer>
+    </dialog>
+}
+
+@code {
+    [Parameter, EditorRequired] public CollectionService Collection { get; set; } = default!;
+    [Parameter] public EventCallback<bool> Changed { get; set; }
+    private ElementReference Panel, Heading;
+    private ResetPreview? Plan;
+    private bool Final, Accepted, Busy, Disposed, Show, Focus;
+    private string Word = "", Feedback = "";
+
+    private void Guard(LocationChangingContext context)
+    {
+        if (Busy) context.PreventNavigation();
+    }
+
+    private void ClearWord() => Word = "";
+    private void Step(bool next)
+    {
+        Final = next;
+        Accepted = false;
+        ClearWord();
+        Feedback = "";
+        Focus = true;
+    }
+
+    private void Open()
+    {
+        if (Busy || Plan != null) return;
+        Step(false);
+        try { Plan = Storage.PreviewReset(Collection); Show = true; }
+        catch (InvalidDataException ex) { Feedback = ex.Message; }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (Plan == null) return;
+        if (Show)
+        {
+            Show = false;
+            await JS.InvokeVoidAsync("paniniTrade.open", Panel);
+        }
+        if (Focus)
+        {
+            Focus = false;
+            await Heading.FocusAsync();
+        }
+    }
+
+    private async Task Close()
+    {
+        if (!Busy) await JS.InvokeVoidAsync("paniniTrade.close", Panel);
+    }
+
+    private void Closed()
+    {
+        if (Busy) return;
+        Plan?.Cancel();
+        Plan = null;
+        Step(false);
+    }
+
+    private async Task Download()
+    {
+        if (Busy || Plan == null) return;
+        try
+        {
+            var name = AlbumStorageService.BackupName(Collection.Album, DateTime.Now)
+                .Replace(".json", "_before_reset.json");
+            await JS.InvokeVoidAsync("downloadFile", name, Plan.Backup, "application/json");
+            Feedback = "Ξεκίνησε η λήψη του αντιγράφου JSON.";
+        }
+        catch (JSException) { Feedback = "Η λήψη δεν ξεκίνησε. Δοκίμασε ξανά ή ακύρωσε."; }
+    }
+
+    private async Task Confirm()
+    {
+        if (Busy || !Final || Plan is not { } preview || !ResetPreview.Confirmed(Accepted, Word)) return;
+        Busy = true;
+        Feedback = "Αποθήκευση…";
+        try
+        {
+            await Edits.RunAsync(async () =>
+            {
+                if (Disposed || Plan != preview) return;
+                try
+                {
+                    await Storage.ResetAsync(Collection, preview, Accepted, Word);
+                }
+                catch (Exception ex) when (ex is InvalidDataException or JSException)
+                {
+                    Step(false);
+                    Plan = null;
+                    Feedback = ex is InvalidDataException ? ex.Message : "Η εγγραφή δεν επιβεβαιώθηκε.";
+                    if (!Storage.CanEdit(Collection.Album))
+                    {
+                        await Changed.InvokeAsync(false);
+                        return;
+                    }
+                    try
+                    {
+                        var refreshed = await Storage.RefreshResetAsync(Collection);
+                        if (ResetPreview.HasProgress(Collection)) Plan = Storage.PreviewReset(Collection);
+                        if (refreshed)
+                        {
+                            await Changed.InvokeAsync(false);
+                            Feedback = "Η συλλογή άλλαξε σε άλλη καρτέλα. Έλεγξε τα νέα δεδομένα και επιβεβαίωσε ξανά.";
+                        }
+                    }
+                    catch (Exception error) when (error is InvalidDataException or JSException)
+                    {
+                        Feedback = "Δεν επιβεβαιώθηκε η τρέχουσα συλλογή. Ανανέωσε τη σελίδα.";
+                        if (!Storage.CanEdit(Collection.Album)) await Changed.InvokeAsync(false);
+                    }
+                    return;
+                }
+                Plan = null;
+                Step(false);
+                await Changed.InvokeAsync(true);
+            });
+        }
+        finally { Busy = false; }
+    }
+
+    public void Dispose()
+    {
+        Disposed = true;
+        Plan?.Cancel();
+    }
+}

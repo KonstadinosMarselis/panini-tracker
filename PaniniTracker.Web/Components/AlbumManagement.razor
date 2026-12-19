@@ -3,6 +3,7 @@
 
 <HeadContent>
     <link rel="stylesheet" href="css/management.css" />
+    <link rel="stylesheet" href="css/reset.css" />
     <link rel="stylesheet" href="css/unknown.css" />
     <link rel="stylesheet" href="css/restore.css" />
 </HeadContent>
@@ -103,6 +104,7 @@
             Αρχείο κειμένου έως 5 MB, μία εγγραφή ανά γραμμή.
             <code>@Album.ListExample.Split(',')[0]</code>
         </ManagementAction>
+        @ResetSection
     </ManagementSection>
 </section>
 
@@ -111,6 +113,7 @@
     [Parameter] public EventCallback<PaniniTracker.Web.Services.MultiResult> AlbumsChanged { get; set; }
     [Parameter] public int BackupSelection { get; set; }
     [Parameter] public int IgnoredCount { get; set; }
+    [Parameter] public RenderFragment? ResetSection { get; set; }
     [Parameter] public RenderFragment? IgnoredList { get; set; }
     [Parameter] public bool HasMissing { get; set; }
     [Parameter] public bool HasExtraMissing { get; set; }
