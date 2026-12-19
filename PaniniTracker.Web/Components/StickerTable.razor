@@ -1,7 +1,8 @@
 @using PaniniTracker.Core.Models
 @using PaniniTracker.Core.Services
 
-<div class="view-tools">
+@inject IJSRuntime JS
+<div class="view-tools" @ref="Tools">
     @if (!ReadOnly)
     {
         <div class="switcher" role="group" aria-label="Προβολή">
@@ -11,13 +12,32 @@
     }
     @if (SortedRows.Count > Size)
     {
-        <div class="pager">
-            <button disabled="@(Index == 0)" aria-label="Προηγούμενη σελίδα αποτελεσμάτων" @onclick="() => Index--">‹</button>
-            <span aria-live="polite">@(Index + 1) / @Pages</span>
-            <button disabled="@(Index + 1 >= Pages)" aria-label="Επόμενη σελίδα αποτελεσμάτων" @onclick="() => Index++">›</button>
-        </div>
+        @Pager
     }
 </div>
+
+@code {
+    private RenderFragment Pager => @<div class="pager">
+            <button disabled="@(Index == 0)" aria-label="Προηγούμενη σελίδα αποτελεσμάτων" @onclick="() => Move(-1)">‹</button>
+            <span aria-live="polite">@(Index + 1) / @Pages</span>
+            <button disabled="@(Index + 1 >= Pages)" aria-label="Επόμενη σελίδα αποτελεσμάτων" @onclick="() => Move(1)">›</button>
+        </div>;
+
+    private ElementReference Tools;
+    private bool Reveal;
+    private void Move(int delta)
+    {
+        Index = Math.Clamp(Index + delta, 0, Pages - 1);
+        Reveal = true;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!Reveal) return;
+        Reveal = false;
+        await JS.InvokeVoidAsync("paniniReveal", Tools);
+    }
+}
 <div class="table-wrap inventory @(Grid && !ReadOnly ? "tiles" : "")" @key="Index">
     <table class="stickers">
         <thead>
@@ -70,6 +90,10 @@
         <p class="empty">Δεν υπάρχουν εγγραφές.</p>
     }
 </div>
+@if (SortedRows.Count > Size)
+{
+    <div class="bottom-pager">@Pager</div>
+}
 
 @code {
     [Parameter] public List<StickerRow> Rows { get; set; } = new();

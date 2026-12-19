@@ -15,7 +15,7 @@
     {
         <p>Αρχικός κωδικός <strong>@Plan.Sources[0]</strong></p>
         <label>Σωστός κωδικός
-            <input type="text" autofocus autocomplete="off" disabled="@Busy" value="@Input" @oninput="e => Validate(e.Value?.ToString() ?? string.Empty)" />
+            <input type="text" autocorrect="off" spellcheck="false" autofocus autocomplete="off" disabled="@Busy" value="@Input" @oninput="e => Validate(e.Value?.ToString() ?? string.Empty)" />
         </label>
         @if (Hints.Length == 0) { <small>Δεν βρέθηκε ασφαλής πρόταση διόρθωσης.</small> }
         else

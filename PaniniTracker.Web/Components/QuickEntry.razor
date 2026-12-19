@@ -1,9 +1,10 @@
-﻿<section class="panel quick">
+<section class="panel quick">
     <label for="quick-codes"><TrackerIcon Name="bolt" />Γρήγορη καταχώριση</label>
-    <textarea id="quick-codes" rows="1" @bind:get="Value" @bind:set="SetValue" placeholder="@Example"></textarea>
+    <textarea id="quick-codes" autocorrect="off" autocapitalize="characters" spellcheck="false" rows="1" @bind:get="Value" @bind:set="SetValue" placeholder="@Example"></textarea>
+    <span class="quick-example" aria-hidden="true">@MobileExample</span>
     <div class="actions">
-        <button class="primary" @onclick="OnAdd">Προσθήκη</button>
-        <button class="danger" @onclick="OnRemove">Αφαίρεση</button>
+        <button class="primary" disabled="@Saving" @onclick="() => Submit(OnAdd)">Προσθήκη</button>
+        <button class="danger" disabled="@Saving" @onclick="() => Submit(OnRemove)">Αφαίρεση</button>
         <button class="clear" title="Καθαρισμός πεδίου" aria-label="Καθαρισμός πεδίου" @onclick="OnClear">
             <TrackerIcon Name="clear" />
         </button>
@@ -11,6 +12,24 @@
 </section>
 
 @code {
+    [Parameter] public string MobileExample { get; set; } = "";
+    private bool Saving;
+    private EventCallback LastAction;
+    private string? LastValue;
+    private long SubmittedAt;
+
+    private async Task Submit(EventCallback action)
+    {
+        var now = Environment.TickCount64;
+        if (Saving || (LastAction.Equals(action) && Value == LastValue && now - SubmittedAt < 400)) return;
+        Saving = true;
+        LastAction = action;
+        LastValue = Value;
+        SubmittedAt = now;
+        try { await action.InvokeAsync(); }
+        finally { Saving = false; }
+    }
+
     private Task SetValue(string value) => ValueChanged.InvokeAsync(value);
     [Parameter] public string Example { get; set; } = "";
     [Parameter] public string Value { get; set; } = "";

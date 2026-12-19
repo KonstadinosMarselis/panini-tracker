@@ -1,4 +1,4 @@
-﻿using PaniniTracker.Core.Models;
+using PaniniTracker.Core.Models;
 using PaniniTracker.Core.Services;
 
 namespace PaniniTracker.Web.Services;
@@ -32,10 +32,13 @@ public sealed class AlbumCatalogService(AlbumStorageService storage)
         return collection;
     }
 
-    public async Task<CollectionSummary> PreviewAsync(string id)
+    public async Task<CollectionSummary> PreviewAsync(string id) => (await PreviewDetailsAsync(id)).Basic;
+
+    public async Task<(CollectionSummary Basic, CollectionSummary? Extra)> PreviewDetailsAsync(string id)
     {
         var album = RequireAvailable(id);
-        return Create(album, await storage.PeekAsync(album)).GetSummary();
+        var collection = Create(album, await storage.PeekAsync(album));
+        return (collection.GetSummary(), album.HasExtras ? collection.GetExtraSummary() : null);
     }
 
     public async Task<CollectionService> OpenAsync(string id)

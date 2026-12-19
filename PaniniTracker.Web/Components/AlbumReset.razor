@@ -72,7 +72,7 @@
             @if (Accepted)
             {
                 <label class="reset-word">Πληκτρολόγησε ΜΗΔΕΝΙΣΜΟΣ για να συνεχίσεις
-                    <input type="text" disabled="@Busy" autocomplete="off" spellcheck="false"
+                    <input type="text" disabled="@Busy" autocomplete="off" autocorrect="off" spellcheck="false"
                            @bind="Word" @bind:event="oninput" />
                 </label>
             }

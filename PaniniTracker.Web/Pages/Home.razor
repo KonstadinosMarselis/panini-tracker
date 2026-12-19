@@ -52,6 +52,10 @@
                         {
                             <p role="status">@(errors.Contains(album.Id) ? "Δεν ήταν δυνατή η ανάγνωση της προόδου." : "Φόρτωση προόδου…")</p>
                         }
+                        @if (extras.TryGetValue(album.Id, out var extra))
+                        {
+                            <small class="mobile-extra">Extra · @extra.Owned / @extra.Total</small>
+                        }
                         <a class="album-action" href="@($"album/{album.Id}")">Άνοιγμα συλλογής <span aria-hidden="true">→</span></a>
                     }
                     else
@@ -67,16 +71,23 @@
 
 @code {
     private readonly Dictionary<string, CollectionSummary> summaries = new();
+    private readonly Dictionary<string, CollectionSummary> extras = new();
     private readonly HashSet<string> errors = new();
 
     protected override Task OnInitializedAsync() => RefreshAlbums();
     private async Task RefreshAlbums()
     {
         summaries.Clear();
+        extras.Clear();
         errors.Clear();
         foreach (var album in Catalog.Albums.Where(a => a.IsAvailable))
         {
-            try { summaries[album.Id] = await Catalog.PreviewAsync(album.Id); }
+            try
+            {
+                var preview = await Catalog.PreviewDetailsAsync(album.Id);
+                summaries[album.Id] = preview.Basic;
+                if (preview.Extra != null) extras[album.Id] = preview.Extra;
+            }
             catch (Exception ex) when (ex is InvalidDataException or IOException or JSException)
             {
                 errors.Add(album.Id);

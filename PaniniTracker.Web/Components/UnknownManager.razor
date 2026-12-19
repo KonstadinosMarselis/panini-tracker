@@ -9,7 +9,7 @@
     <p>Κάθε εγγραφή είναι ένας μοναδικός κωδικός. Η αρχική ποσότητα δεν είναι γνωστή. Οι προτάσεις χρειάζονται επιβεβαίωση.</p>
     <div class="unknown-tools">
         <label><TrackerIcon Name="search" />
-            <input type="search" placeholder="Αναζήτηση κωδικού…" aria-label="Αναζήτηση μη αναγνωρισμένων"
+            <input type="search" autocorrect="off" spellcheck="false" placeholder="Αναζήτηση κωδικού…" aria-label="Αναζήτηση μη αναγνωρισμένων"
                    @bind="Query" @bind:event="oninput" @bind:after="Reset" />
         </label>
         <button @onclick="Recheck">Επανέλεγχος κωδικών</button>

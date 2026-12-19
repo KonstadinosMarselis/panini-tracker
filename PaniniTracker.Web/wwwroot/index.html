@@ -3,7 +3,7 @@
 
 <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content" />
     <title>Panini Tracker</title>
     <base href="/panini-tracker/" />
     <script src="theme.js"></script>
@@ -20,6 +20,7 @@
     <link rel="stylesheet" href="css/statistics.css" />
     <link rel="stylesheet" href="css/themes.css" />
     <link rel="stylesheet" href="css/catalog.css" />
+    <link rel="stylesheet" href="css/responsive.css" />
     <link href="manifest.webmanifest" rel="manifest" />
     <link rel="apple-touch-icon" sizes="512x512" href="icon-512.png" />
     <link rel="apple-touch-icon" sizes="192x192" href="icon-192.png" />
@@ -39,6 +40,12 @@
         <a href="" class="reload">Reload</a>
         <a class="dismiss">🗙</a>
     </div>
+    <script>
+        window.paniniReveal = element => {
+            if (!element?.isConnected || !matchMedia("(max-width:767px)").matches) return;
+            if (element.getBoundingClientRect().top < 0) element.scrollIntoView({block:"start"});
+        };
+    </script>
     <script src="_framework/blazor.webassembly.js"></script>
     <script>navigator.serviceWorker.register('service-worker.js');</script>
 

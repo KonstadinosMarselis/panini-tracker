@@ -16,7 +16,7 @@
                              Extras="Extras" Rare="Rare" SuperRare="SuperRare" />
         @if (CanEdit)
         {
-            <QuickEntry @bind-Value="InputText" Example="@Album.InputExample"
+            <QuickEntry @bind-Value="InputText" Example="@Album.InputExample" MobileExample="@MobileExample"
                         OnAdd="AddOwned" OnRemove="RemoveOwned" OnClear="ClearInput" />
         }
     }
@@ -47,7 +47,7 @@
     }
     else if (Ready)
     {
-        <section class="workspace panel">
+        <section class="workspace panel" @ref="Workspace">
             @if (TradeType is TradeKind kind)
             {
                 <TradeListDialog Album="Album" Collection="Collection" Initial="kind" Codes="TradeCodes"
@@ -119,20 +119,20 @@
                 }
                 <section class="filters @(FiltersVisible ? "expanded" : "")">
                     <div class="search"><TrackerIcon Name="search" />
-                        <input type="search" aria-label="Αναζήτηση κωδικού" value="@SearchText"
+                        <input type="search" autocorrect="off" spellcheck="false" aria-label="Αναζήτηση κωδικού" value="@SearchText"
                            @oninput="SearchChanged"
                            placeholder="Αναζήτηση κωδικού…" />
                     </div>
 
                     <button class="filter-toggle" aria-expanded="@(FiltersVisible ? "true" : "false")"
                             @onclick="() => FiltersVisible = !FiltersVisible">
-                        <TrackerIcon Name="manage" />Φίλτρα@(FiltersActive ? " •" : "")
+                        <TrackerIcon Name="manage" />Φίλτρα@(FiltersActive || Scope != null || SearchText.Length > 0 ? " •" : "")
                     </button>
                     <select aria-label="Ομάδα" value="@SelectedGroup"
                             @onchange="GroupChanged">
                         @foreach (var group in Groups)
                         {
-                            <option value="@group">@(group == "ΟΛΑ" ? "Όλες οι ομάδες" : group)</option>
+                            <option value="@group">@(group == "ΟΛΑ" ? "Όλες οι ομάδες" : TeamNames.Display(Album, group))</option>
                         }
                     </select>
 
@@ -152,7 +152,32 @@
                         <option value="Σελίδα">Ανά σελίδα</option>
                         <option value="Ομάδα / Κωδικός">Ανά κωδικό</option>
                     </select>
+                    <div class="filter-actions">
+                        <button @onclick="ClearFilters">Καθαρισμός φίλτρων</button>
+                        <button @onclick="() => FiltersVisible = false">Έτοιμο</button>
+                    </div>
                 </section>
+                @if (FiltersActive || SearchText.Length > 0)
+                {
+                    <div class="filter-chips" aria-label="Ενεργά φίλτρα">
+                        @if (SearchText.Length > 0)
+                        {
+                            <button title="Αφαίρεση αναζήτησης" @onclick='() => { SearchText = ""; Refresh(); }'>Αναζήτηση · @SearchText ×</button>
+                        }
+                        @if (SelectedGroup != "ΟΛΑ")
+                        {
+                            <button title="Αφαίρεση ομάδας" @onclick='() => { SelectedGroup = "ΟΛΑ"; Refresh(); }'>@TeamNames.Display(Album, SelectedGroup) ×</button>
+                        }
+                        @if (Category.Length > 0)
+                        {
+                            <button title="Αφαίρεση κατηγορίας" @onclick='() => { Category = ""; Refresh(); }'>@Category ×</button>
+                        }
+                        @if (SortMode != "Σελίδα")
+                        {
+                            <button title="Επιστροφή σε ταξινόμηση ανά σελίδα" @onclick='() => { SortMode = "Σελίδα"; Refresh(); }'>Ανά κωδικό ×</button>
+                        }
+                    </div>
+                }
                 <StickerTable @key="ActiveTab" Rows="VisibleRows" SortMode="@SortMode"
                     Collection="Collection"
                     MissingOnly="@(MainTab == "missing")" DuplicatesOnly="@(ActiveTab == "duplicates")" Grid="Grid" GridChanged="SetGrid" OnStep="Step"
@@ -201,6 +226,8 @@
     }
 
     private string InputText = "";
+    private string MobileExample => Album.Id == AlbumDefinition.Fifa.Id ? "ARG1, BRA5, COC2" :
+        Album.Id == AlbumDefinition.EuroLeague.Id ? "271, 275, S243, SR243" : Album.InputExample;
     private bool FiltersVisible;
     private bool FiltersActive => SelectedGroup != "ΟΛΑ" || Category.Length > 0 || SortMode != "Σελίδα";
     private string SearchText = "";
@@ -212,6 +239,7 @@
 
     private void OpenStatistics((StatisticsRow Row, string Tab) target)
     {
+        RevealWorkspace = true;
         Scope = target.Row;
         SearchText = Category = "";
         SelectedGroup = "ΟΛΑ";
@@ -598,8 +626,28 @@
         Message = message;
     }
 
+    private ElementReference Workspace;
+    private bool RevealWorkspace;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!RevealWorkspace) return;
+        RevealWorkspace = false;
+        await JS.InvokeVoidAsync("paniniReveal", Workspace);
+    }
+
+    private void ClearFilters()
+    {
+        Scope = null;
+        SearchText = Category = "";
+        SelectedGroup = "ΟΛΑ";
+        SortMode = "Σελίδα";
+        Refresh();
+    }
+
     private void Navigate(string tab)
     {
+        RevealWorkspace = true;
         if (tab != "manage") InvalidatePreview();
         if (Scope != null && tab != MainTab && !(tab == "all" && MainTab == "owned")) ClearScope();
         ExportText = "";
