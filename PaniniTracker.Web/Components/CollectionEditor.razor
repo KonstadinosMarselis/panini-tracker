@@ -328,10 +328,7 @@
     {
         var file = e.File;
 
-        await using var stream = file.OpenReadStream(maxAllowedSize: 1024 * 1024 * 5);
-        using var reader = new StreamReader(stream);
-
-        var text = await reader.ReadToEndAsync();
+        var text = await ImportText.ReadAsync(file, AlbumStorageService.BackupLimit);
 
         try { Collection.ImportAlbumList(text); }
         catch (InvalidDataException ex)
@@ -354,10 +351,7 @@
     {
         var file = e.File;
 
-        await using var stream = file.OpenReadStream(maxAllowedSize: 1024 * 1024 * 5);
-        using var reader = new StreamReader(stream);
-
-        var text = await reader.ReadToEndAsync();
+        var text = await ImportText.ReadAsync(file, AlbumStorageService.BackupLimit);
 
         await AddOwnedAsync(text, null);
     }
@@ -742,6 +736,11 @@
         if (!CanEdit) return;
         Reading = true;
         try { await import(); }
+        catch (InvalidDataException ex)
+        {
+            Notice = "error";
+            Message = ex.Message;
+        }
         catch (Exception ex) when (ex is IOException or JSException)
         {
             Notice = "error";
@@ -789,9 +788,7 @@
                 var file = e.File;
                 if (file.Size > AlbumStorageService.BackupLimit)
                     throw new InvalidDataException("Το αντίγραφο υπερβαίνει τα 5 MB.");
-                await using var stream = file.OpenReadStream(AlbumStorageService.BackupLimit);
-                using var reader = new StreamReader(stream, new System.Text.UTF8Encoding(false, true));
-                var json = await reader.ReadToEndAsync();
+                var json = await ImportText.ReadAsync(file, AlbumStorageService.BackupLimit);
                 if (Disposed || selection != Selection) return;
                 Message = "";
                 Pending = Storage.PrepareBackup(Album, Collection, json, file.Name);
@@ -844,11 +841,7 @@
     {
         var file = e.File;
 
-        await using var stream = file.OpenReadStream(maxAllowedSize: 1024 * 1024 * 5);
-
-        using var reader = new StreamReader(stream);
-
-        var text = await reader.ReadToEndAsync();
+        var text = await ImportText.ReadAsync(file, AlbumStorageService.BackupLimit);
 
         await ApplyBatch(text, QuantityMode.Copies);
     }

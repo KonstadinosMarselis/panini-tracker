@@ -11,9 +11,22 @@ public static class AlbumListParser
     private static readonly Regex Numbered = new(@"^([A-Z0-9]*?[A-Z])?([0-9]+)$",
         RegexOptions.NonBacktracking);
 
+    private sealed class BatchBudget
+    {
+        private long remaining = 5 * 1024 * 1024;
+
+        public void Reserve(long characters)
+        {
+            remaining -= characters;
+            if (remaining < 0)
+                throw new InvalidDataException("Η καταχώριση υπερβαίνει το όριο των 5.242.880 χαρακτήρων κωδικών.");
+        }
+    }
+
     // page | codes [ | group [ | category ] ]
     public static List<StickerDefinition> Parse(string text, AlbumDefinition album)
     {
+        var budget = new BatchBudget();
         var rows = new List<StickerDefinition>();
         var seen = new HashSet<string>();
         using var reader = new StringReader(text);
@@ -22,7 +35,7 @@ public static class AlbumListParser
         {
             line++;
             if (string.IsNullOrWhiteSpace(raw)) continue;
-            var fields = raw.Split('|', StringSplitOptions.TrimEntries);
+            var fields = raw.Split('|', 5, StringSplitOptions.TrimEntries);
             if (fields.Length is < 2 or > 4) throw Invalid(line);
             int? page = null;
             if (int.TryParse(fields[0], NumberStyles.None, CultureInfo.InvariantCulture, out var number))
@@ -34,8 +47,9 @@ public static class AlbumListParser
             // A dash denotes an unpaged optional edition, never a placeholder page.
             if ((page == null) != (album.HasExtras && StickerEdition.IsExtra(category)))
                 throw Invalid(line);
+            var before = rows.Count;
             var tokens = Tokens(fields[1].Replace('&', ' '));
-            if (tokens.Length == 0 || group == "ΟΛΑ") throw Invalid(line);
+            if (group == "ΟΛΑ") throw Invalid(line);
             foreach (var token in tokens)
             {
                 var value = token;
@@ -46,7 +60,7 @@ public static class AlbumListParser
                     value = $"{token}1-{size}";
                 }
 
-                foreach (var code in Expand(value, MaxCodes - rows.Count, line))
+                foreach (var code in Expand(budget, value, MaxCodes - rows.Count, line))
                 {
                     if (!seen.Add(code)) throw Invalid(line);
                     rows.Add(new StickerDefinition
@@ -55,6 +69,7 @@ public static class AlbumListParser
                     });
                 }
             }
+            if (rows.Count == before) throw Invalid(line);
         }
         if (rows.Count == 0) throw new InvalidDataException("Η λίστα είναι κενή.");
         return rows;
@@ -62,14 +77,25 @@ public static class AlbumListParser
 
     private static string? Label(string? value) => string.IsNullOrWhiteSpace(value) ? null : value;
 
-    private static string[] Tokens(string text) =>
-        Regex.Split(text.ToUpperInvariant(), @"[\s,;]+").Where(t => t.Length > 0).ToArray();
+    private static IEnumerable<string> Tokens(string text)
+    {
+        text = text.ToUpperInvariant();
+        int start = 0;
+        for (int i = 0; i < text.Length; i++)
+        {
+            if (!char.IsWhiteSpace(text[i]) && text[i] is not (',' or ';')) continue;
+            if (i > start) yield return text[start..i];
+            start = i + 1;
+        }
+        if (start < text.Length) yield return text[start..];
+    }
 
     internal static List<string> ParseInput(string text)
     {
+        var budget = new BatchBudget();
         var result = new List<string>();
         foreach (var token in Tokens(text))
-            result.AddRange(Expand(token, MaxCodes - result.Count, 0));
+            result.AddRange(Expand(budget, token, MaxCodes - result.Count, 0));
         return result;
     }
 
@@ -77,13 +103,14 @@ public static class AlbumListParser
         ? "Μη έγκυρο ή υπερβολικά μεγάλο εύρος κωδικών."
         : $"Μη έγκυρη λίστα ή επαναλαμβανόμενος κωδικός στη γραμμή {line}.");
 
-    private static IEnumerable<string> Expand(string token, int remaining, int line)
+    private static IEnumerable<string> Expand(BatchBudget budget, string token, int remaining, int line)
     {
         if (remaining <= 0) throw Invalid(line);
         var dash = token.IndexOf('-');
         if (dash < 0)
         {
             if (line > 0 && !Regex.IsMatch(token, "^[A-Z0-9]+$")) throw Invalid(line);
+            budget.Reserve(token.Length);
             yield return token;
             yield break;
         }
@@ -95,6 +122,7 @@ public static class AlbumListParser
             (right.Groups[1].Success && right.Groups[1].Value != prefix))
         {
             if (line > 0) throw Invalid(line);
+            budget.Reserve(token.Length);
             yield return token;
             yield break;
         }
@@ -106,6 +134,17 @@ public static class AlbumListParser
 
         int width = Math.Max(Padding(a), Padding(b));
         if (width > 128) throw Invalid(line);
+        // Count exact formatted lengths by decimal bands before materializing any code.
+        long high = Math.Max(start, end);
+        long low = Math.Min(start, end);
+        long boundary = 10;
+        for (int digits = 1; low <= high; digits++, boundary *= 10)
+        {
+            long last = Math.Min(high, boundary - 1);
+            if (last < low) continue;
+            budget.Reserve((last - low + 1) * (prefix.Length + (long)Math.Max(width, digits)));
+            low = last + 1;
+        }
         for (long i = Math.Min(start, end); i <= Math.Max(start, end); i++)
             yield return prefix + i.ToString(CultureInfo.InvariantCulture).PadLeft(width, '0');
     }

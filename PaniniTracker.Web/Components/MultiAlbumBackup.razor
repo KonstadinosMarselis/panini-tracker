@@ -186,9 +186,8 @@
                 Filename = file.Name;
                 if (file.Size > MultiAlbumBackupService.Limit)
                     throw new InvalidDataException("Το ενιαίο αντίγραφο υπερβαίνει τα 10 MB.");
-                await using var stream = file.OpenReadStream(MultiAlbumBackupService.Limit);
-                using var reader = new StreamReader(stream, new System.Text.UTF8Encoding(false, true));
-                Plan = await Backups.PreviewDialogAsync(await reader.ReadToEndAsync(), Editing);
+                var json = await ImportText.ReadAsync(file, MultiAlbumBackupService.Limit);
+                Plan = await Backups.PreviewDialogAsync(json, Editing);
             }
             Show = true;
         }

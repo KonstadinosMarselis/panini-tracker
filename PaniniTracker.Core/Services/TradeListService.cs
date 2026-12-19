@@ -104,7 +104,7 @@ public static class TradeListService
 
     private static string Field(string value)
     {
-        var first = value.SkipWhile(c => char.IsWhiteSpace(c) || char.IsControl(c) || c == '\uFEFF').FirstOrDefault();
+        var first = value.SkipWhile(c => char.IsWhiteSpace(c) || char.IsControl(c) || char.GetUnicodeCategory(c) == System.Globalization.UnicodeCategory.Format).FirstOrDefault();
         if ("=+-@＝＋－＠".Contains(first) || value.StartsWith('\t') || value.StartsWith('\r') || value.StartsWith('\n'))
             value = "'" + value;
         return "\"" + value.Replace("\"", "\"\"") + "\"";
