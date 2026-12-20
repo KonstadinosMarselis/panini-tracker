@@ -1,0 +1,47 @@
+.unknown, .unknown-dialog {
+    font-size:14px; line-height:1.5; overflow-wrap:anywhere; color:var(--text);
+}
+.unknown { display:grid; gap:12px; grid-template-columns:minmax(0,1fr); }
+.unknown-tools, .unknown label, .unknown-dialog label:has(input[type=radio]) {
+    display:flex; flex-wrap:wrap; gap:8px; align-items:center;
+}
+.unknown label, .unknown-dialog label:has(input[type=radio]) { flex-wrap:nowrap; cursor:pointer; }
+.unknown-tools > label:has(input[type=search]) { flex:1 1 190px; min-width:0; }
+.unknown input[type=search], .unknown select { min-width:0; max-width:100%; }
+.unknown .unknown-tools select { width:auto; flex:1 1 190px; }
+.unknown article, .unknown-result {
+    background:var(--surface-inset); padding:12px; border:1px solid var(--border); border-radius:12px;
+}
+.unknown article { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,2fr) auto; align-items:center; gap:12px; }
+.unknown :is(strong,p,small), .unknown-dialog p { margin:0; min-width:0; }
+.unknown small, .unknown-dialog small { color:var(--muted); font-size:13px; }
+.unknown :is(button,select), .unknown-dialog button { white-space:normal; font-size:14px; }
+.unknown input[type=checkbox], .unknown-dialog input[type=radio] {
+    flex:none; width:18px; height:18px; min-height:0; margin:0; accent-color:var(--primary);
+}
+.unknown button.remove, .unknown-dialog button.remove { color:var(--error); background:var(--error-bg); }
+.unknown > .remove { justify-self:start; }
+.unknown .suggestions button, .unknown-dialog .suggestions button {
+    color:var(--primary); padding:4px 10px; min-height:35px; max-width:100%; overflow-wrap:anywhere;
+}
+.unknown .checks [aria-pressed=true] { border-color:var(--primary); text-decoration:underline; }
+dialog.unknown-dialog {
+    width:min(94vw,510px); max-width:94vw; max-height:92dvh; padding:18px;
+    background:var(--surface); border:1px solid var(--border); border-radius:18px;
+}
+.unknown-dialog::backdrop { background:color-mix(in srgb,var(--surface-inset) 78%,transparent); }
+.unknown-dialog h2 { font-size:21px; margin:4px 0 12px; }
+.unknown-dialog :is(p,label,.suggestions,details,.unknown-result) { margin-block:10px; }
+.unknown-dialog label, .unknown-dialog small { display:block; }
+.unknown-dialog input[type=text] { width:100%; margin-top:5px; }
+.unknown-dialog .invalid { color:var(--warning); }
+.unknown-dialog .unknown-result strong { color:var(--success); }
+.unknown-dialog .unknown-result p { margin:4px 0; }
+.unknown-dialog pre { white-space:pre-wrap; max-height:160px; overflow:auto; }
+.unknown-dialog footer { justify-content:flex-end; padding-top:12px; border-top:1px solid var(--border); }
+@media(max-width:760px) {
+    .unknown article { grid-template-columns:minmax(0,1fr); gap:6px; }
+    .unknown-tools > :is(button,select), .unknown-dialog footer button { flex:auto; }
+    .unknown article, dialog.unknown-dialog { padding:10px; }
+    .unknown button, .unknown-dialog button { padding-inline:8px; font-size:13px; }
+}

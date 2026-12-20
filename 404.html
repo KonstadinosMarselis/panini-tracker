@@ -1,14 +1,26 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="el">
 
 <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>PaniniTracker.Web</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content" />
+    <title>Panini Tracker</title>
     <base href="/panini-tracker/" />
+    <script src="theme.js"></script>
+    <link rel="stylesheet" href="css/trade.css" />
+    <script>
+        window.paniniTrade = {
+            open: dialog => dialog.showModal(),
+            close: dialog => dialog.close(),
+            copy: async text => { await navigator.clipboard.writeText(text); },
+            select: area => { area.focus(); area.select(); }
+        };
+    </script>
     <link rel="stylesheet" href="css/app.css" />
-    <!-- If you add any scoped CSS files, uncomment the following to load them
-    <link href="PaniniTracker.Web.styles.css" rel="stylesheet" /> -->
+    <link rel="stylesheet" href="css/statistics.css" />
+    <link rel="stylesheet" href="css/themes.css" />
+    <link rel="stylesheet" href="css/catalog.css" />
+    <link rel="stylesheet" href="css/responsive.css" />
     <link href="manifest.webmanifest" rel="manifest" />
     <link rel="apple-touch-icon" sizes="512x512" href="icon-512.png" />
     <link rel="apple-touch-icon" sizes="192x192" href="icon-192.png" />
@@ -16,22 +28,36 @@
 
 <body>
     <div id="app">
-        <svg class="loading-progress">
-            <circle r="40%" cx="50%" cy="50%" />
-            <circle r="40%" cx="50%" cy="50%" />
-        </svg>
-        <div class="loading-progress-text"></div>
+        <p class="busy-line startup" role="status">Φόρτωση του Panini Tracker…</p>
     </div>
 
     <div id="blazor-error-ui">
-        An unhandled error has occurred.
-        <a href="" class="reload">Reload</a>
-        <a class="dismiss">🗙</a>
+        Παρουσιάστηκε απρόσμενο σφάλμα.
+        <a href="" class="reload">Επαναφόρτωση</a>
+        <button class="dismiss" aria-label="Κλείσιμο σφάλματος">×</button>
     </div>
+    <script>
+        window.paniniReveal = element => {
+            if (!element?.isConnected || !matchMedia("(max-width:767px)").matches) return;
+            if (element.getBoundingClientRect().top < 0) element.scrollIntoView({block:"start"});
+        };
+    </script>
     <script src="_framework/blazor.webassembly.js"></script>
     <script>navigator.serviceWorker.register('service-worker.js');</script>
 
     <script>
+        window.paniniRemoveIfCurrent = (key, expected) => {
+            if (localStorage.getItem(key) !== expected) return false;
+            localStorage.removeItem(key);
+            return true;
+        };
+
+        window.paniniTryWrite = (key, expected, json) => {
+            if (localStorage.getItem(key) !== expected) return false;
+            localStorage.setItem(key, json);
+            return true;
+        };
+
         window.downloadFile = (filename, content, contentType) => {
 
             const file = new Blob([content], { type: contentType });
