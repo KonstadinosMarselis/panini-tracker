@@ -38,7 +38,7 @@ $out = (New-Item -ItemType Directory -Path $OutputDirectory).FullName
 # NU1900/5 indicate missing audit data, NU1903/4 are High/Critical.
 # Keep NU1901/2 visible. Treat package signature validation warnings as errors.
 Invoke-Dotnet restore $solution --locked-mode --configfile NuGet.config --no-http-cache `
-    -p:NuGetAudit=true -p:NuGetAuditMode=all -p:NuGetAuditLevel=low `
+    '-p:NuGetAudit=true' '-p:NuGetAuditMode=all' '-p:NuGetAuditLevel=low' `
     '-warnaserror:NU1900,NU1903,NU1904,NU1905,NU1403,NU3003,NU3005,NU3008,NU3018,NU3028'
 Assert-Locks
 
