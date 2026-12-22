@@ -1,5 +1,5 @@
 self.assetsManifest = {
-  "version": "v/JKr4HM",
+  "version": "QcsMe+Cu",
   "assets": [
     {
       "hash": "sha256-dMgEVosEtXuvNBWWUJgeJloZb4BbnvLaSoX5P/hHo2A=",
@@ -62,12 +62,12 @@ self.assetsManifest = {
       "url": "_framework/Microsoft.JSInterop.WebAssembly.78trgg8fyr.wasm"
     },
     {
-      "hash": "sha256-hZvgMPFlULTv4xPlxJYS7Ny12kuz3yAmrY32VXw4BJQ=",
-      "url": "_framework/PaniniTracker.Core.vr1uoefg8w.wasm"
+      "hash": "sha256-FA7Y8kWP2mRZZvaEJIW3sBjh1hvQRXc/L7HBaBltmLM=",
+      "url": "_framework/PaniniTracker.Core.sewwig9u2d.wasm"
     },
     {
-      "hash": "sha256-r+ej12tHlAPl1cEAW4j8nRYww9iSS9X/20aps9sNar0=",
-      "url": "_framework/PaniniTracker.Web.xgrx7qwgaz.wasm"
+      "hash": "sha256-mCdQf+KpIElWyvtmzSL7bSL5FHimX1f/pL8xoDUMUR8=",
+      "url": "_framework/PaniniTracker.Web.cfjto2sc2r.wasm"
     },
     {
       "hash": "sha256-eEABIakffuxy42HULGYEU0hU7p1IP2KACxcgja+j8AY=",
@@ -178,7 +178,7 @@ self.assetsManifest = {
       "url": "_framework/blazor.webassembly.js"
     },
     {
-      "hash": "sha256-2mfYUdUvIrJ7Td7yLIvE4bp+Hn6f2GaJ//JpGnn/Glk=",
+      "hash": "sha256-fjhNjyfetRRvQJ+FEoUcJXKb3tMp+dDtByJEV9tfbjc=",
       "url": "_framework/dotnet.js"
     },
     {
@@ -258,11 +258,11 @@ self.assetsManifest = {
       "url": "icon-512.png"
     },
     {
-      "hash": "sha256-rJrcWncIdKoOpdHsbdgkuTFcSdtkkNrfURW5urqv01I=",
+      "hash": "sha256-GTk8/2bbnCesy21NDxq06M4g0pdcnLwM6Sn9mLf2sXg=",
       "url": "images/albums/euroleague-2026-2027.png"
     },
     {
-      "hash": "sha256-zQaY4OMNtbZ37LZmB3YeB+6i6KZ0ww1wUT80ePyrAUc=",
+      "hash": "sha256-eR7xfN0kjfakdjLrCTLuFZoQddI2Ls1AikbIhLNnud8=",
       "url": "images/albums/fifa-world-cup-2026.png"
     },
     {
